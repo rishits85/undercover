@@ -86,13 +86,13 @@ Change the schema so a claim can hold several decisions and payments, with no ch
 
 ## Phase 3: The agent and feedback
 
-- [ ] `curl -s localhost:8000/api/instructions` includes the new feedback section
-- [ ] Stub model test: on a claim that was sent back, the `get_claim` result the model receives includes the feedback text
-- [ ] Stub model test: a rerun that approves a higher payout pays the top-up, and the claim is `decided`
-- [ ] Stub model test: a rerun that gets the 409 for an already-paid claim finishes without error
-- [ ] `uv run -m agent` works a sent-back claim along with the waiting ones
-- [ ] Live: refer-then-feedback. Find a claim the agent refers for a missing document, send it back saying the document has been checked, rerun it, and record whether the decision changes and how the reason uses the feedback
-- [ ] `npm run check` passes
+- [x] `curl -s localhost:8000/api/instructions` includes the new feedback section
+- [x] Stub model test: on a claim that was sent back, the `get_claim` result the model receives includes the feedback text
+- [x] Stub model test: a rerun that approves a higher payout pays the top-up, and the claim is `decided`
+- [x] Stub model test: a rerun that gets the 409 for an already-paid claim finishes without error
+- [x] `uv run -m agent` works a sent-back claim along with the waiting ones
+- [x] Live: refer-then-feedback. Find a claim the agent refers for a missing document, send it back saying the document has been checked, rerun it, and record whether the decision changes and how the reason uses the feedback. On December 4, 2026, with `openai/gpt-6-luna`: CLM-1017 was referred for a missing police report. Sent back with a handler's note that the report had been checked, it was approved for $420.00, and the reason said the handler-confirmed police report met the requirement
+- [x] `npm run check` passes
 
 ## Phase 4: The dashboard
 

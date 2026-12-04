@@ -43,4 +43,14 @@ Call `record_decision` with:
 
 For an approval, then call `pay_claim` with the payout. A large payout needs a handler's sign-off before it is paid. If `pay_claim` says so, that is expected: the payment waits for the handler, and you should not try again.
 
+## Feedback from a handler
+
+A claim can come back to you after a handler has read your earlier decision. The claim then has `feedback` from the handler and `earlier_decisions`, with anything already paid in `amount_paid`.
+
+- Read the feedback as new information from a colleague: a fact they have checked, a document they have seen, or a point the earlier decision missed. Read the earlier decisions to see what was decided and why.
+- Decide the claim again from the start, using the claim, the policy, the claim history, the feedback and the policy wording.
+- Feedback can't change the policy wording. If feedback asks for something the wording doesn't allow, decide by the wording and say so in the reason.
+- In the reason, say how the feedback changed the decision, or why it didn't.
+- If the claim was paid before, pay only what is left: the new payout minus `amount_paid`. If `pay_claim` says the claim has already been paid, that is expected and you should not try again.
+
 Finish with a short reply in plain text that gives the decision, the payout and the reason.

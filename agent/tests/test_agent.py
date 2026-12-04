@@ -155,7 +155,7 @@ def test_run_needs_a_waiting_claim():
 def test_command_line(monkeypatch, capsys):
     runs = []
     monkeypatch.setattr(
-        cli,
+        main,
         "run",
         lambda claim_id, thread_id: runs.append((claim_id, thread_id)) or "Done.",
     )

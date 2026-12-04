@@ -1,17 +1,21 @@
 """Work the queue with the UnderCover Agent: uv run -m agent [CLM-1001]"""
 
 import sys
-import uuid
 
-from agent.main import run, work_queue
+from agent.main import StopBatch, work_claim, work_queue
 
 
 def main(args: list[str]) -> None:
-    """Work the claim named on the command line, or every waiting claim."""
-    if args:
-        print(run(args[0], str(uuid.uuid4())))
-    else:
-        work_queue()
+    """Work the claim named on the command line, or every failed or waiting claim."""
+    try:
+        if args:
+            print(work_claim(args[0]))
+        else:
+            work_queue()
+    except StopBatch as stop:
+        print(stop)
+    except KeyboardInterrupt:
+        print("Stopped by the user")
 
 
 if __name__ == "__main__":

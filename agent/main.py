@@ -2,10 +2,12 @@
 
 import json
 import os
+import time
 import uuid
 from collections import Counter
 from typing import Any
 
+import openai
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
@@ -20,6 +22,9 @@ load_dotenv(override=True)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
+RETRY_WAITS = [30, 60, 120, 240, 480]
+UNDECIDED = "The agent finished without a decision"
+OUT_OF_CREDIT = 402
 
 
 def model() -> ChatOpenAI:
@@ -87,17 +92,92 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     return messages[-1].text
 
 
+class StopBatch(Exception):
+    """A failure the claims after this one would hit too, so the batch stops."""
+
+
+def sleep(seconds: float) -> None:
+    """Wait before a retry; the tests replace this so they never wait."""
+    time.sleep(seconds)
+
+
+def describe(error: BaseException) -> str:
+    """Say why a run failed, in a line for the claim page."""
+    if isinstance(error, KeyboardInterrupt):
+        return "Stopped by the user"
+    if isinstance(error, openai.APIStatusError):
+        return f"{error.status_code}: {error.message}"
+    return str(error) or type(error).__name__
+
+
+def attempt(claim_id: str) -> str:
+    """Run the agent once on a claim, and record a failure if it doesn't decide."""
+    try:
+        reply = run(claim_id, str(uuid.uuid4()))
+    except BaseException as error:
+        if call_backend("GET", f"/api/claims/{claim_id}")["status"] == "in_progress":
+            call_backend(
+                "POST", f"/api/claims/{claim_id}/failure", {"error": describe(error)}
+            )
+        raise
+    if call_backend("GET", f"/api/claims/{claim_id}")["status"] == "in_progress":
+        call_backend("POST", f"/api/claims/{claim_id}/failure", {"error": UNDECIDED})
+    return reply
+
+
+def wait_before(retry: int, error: openai.RateLimitError) -> float:
+    """Wait as long as OpenRouter asks, up to the longest backoff, or back off."""
+    try:
+        return min(float(error.response.headers["retry-after"]), RETRY_WAITS[-1])
+    except (KeyError, ValueError):
+        return RETRY_WAITS[retry]
+
+
+def work_claim(claim_id: str) -> str:
+    """Work one claim, waiting and retrying while OpenRouter limits the rate."""
+    retries = 0
+    while True:
+        try:
+            return attempt(claim_id)
+        except openai.RateLimitError as error:
+            if retries == len(RETRY_WAITS):
+                raise StopBatch(
+                    f"Rate limited: stopped at {claim_id}."
+                    " Run again later to pick up from there."
+                ) from error
+            wait = wait_before(retries, error)
+            retries += 1
+            print(
+                f"{claim_id}  rate limited, retrying in {wait:g}s"
+                f" (retry {retries} of {len(RETRY_WAITS)})",
+                flush=True,
+            )
+            sleep(wait)
+        except openai.APIStatusError as error:
+            if error.status_code == OUT_OF_CREDIT:
+                raise StopBatch(
+                    f"Out of OpenRouter credit: stopped at {claim_id}."
+                    " Top up, then run again."
+                ) from error
+            raise
+
+
 def work_queue() -> None:
-    """Work every waiting claim in queue order, printing each decision and a count."""
+    """Work every failed or waiting claim in queue order, printing each decision."""
     outcomes: Counter[str] = Counter()
     for claim in call_backend("GET", "/api/claims"):
-        if claim["status"] != "waiting":
+        if claim["status"] not in ("failed", "waiting"):
             continue
         claim_id = claim["claim_id"]
         try:
-            run(claim_id, str(uuid.uuid4()))
+            work_claim(claim_id)
+        except StopBatch as stop:
+            print(f"{claim_id}  failed", flush=True)
+            outcomes["failed"] += 1
+            print(stop, flush=True)
+            break
         except Exception as error:  # one failed claim shouldn't stop the queue
-            print(f"{claim_id}  failed: {error}", flush=True)
+            print(f"{claim_id}  failed: {describe(error)}", flush=True)
             outcomes["failed"] += 1
             continue
         decision = call_backend("GET", f"/api/claims/{claim_id}")["decision"]
@@ -109,4 +189,4 @@ def work_queue() -> None:
             print(f"{claim_id}  {outcome}  ${decision['payout']:,.2f}", flush=True)
             outcomes[outcome] += 1
     counts = ", ".join(f"{outcomes[name]} {name}" for name in sorted(outcomes))
-    print(f"Worked {outcomes.total()} claims: {counts or 'none waiting'}")
+    print(f"Worked {outcomes.total()} claims: {counts or 'none to work'}")

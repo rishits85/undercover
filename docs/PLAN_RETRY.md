@@ -47,7 +47,7 @@ For each claim:
 - Stopping the run with Ctrl-C marks the claim being worked Failed with "Stopped by the user", then exits, so it is picked up next time.
 - The count at the end includes failed claims, as it does today.
 - `uv run -m agent CLM-1007` works one claim with the same rules, so it can retry a single failed claim.
-- The 429 and 402 errors are the OpenAI client's `RateLimitError` and `APIStatusError` with status 402, which is how `ChatOpenAI` reports OpenRouter's answers. The client's own two quick retries stay on, and the backoff sits above them.
+- The 429 and 402 errors are the OpenAI client's `RateLimitError` and `APIStatusError` with status 402. `ChatOpenAI` re-raises a 429 as its own `OpenAIRateLimitError`, a subclass that keeps the response and its headers, and passes a 402 through unchanged. The client's own two quick retries stay on, and the backoff sits above them.
 - The waits go through one `sleep` function, so the tests replace it and never wait.
 
 ### Claims already stuck
@@ -71,23 +71,23 @@ When this plan began, the student's database had 19 claims stuck In progress wit
 
 ## Phase 2: The queue picks up failed claims
 
-- [ ] Stub test: a run that raises leaves its claim `failed` with the error, and the queue carries on to the next claim
-- [ ] Stub test: a run that finishes without a decision leaves its claim `failed` with "The agent finished without a decision"
-- [ ] Stub test: with `CLM-1002` failed and `CLM-1001` and `CLM-1003` waiting, the queue works all three in id order and decides them
-- [ ] Stub test: decided, in-progress and waiting-for-sign-off claims are left alone
-- [ ] Stub test: `uv run -m agent CLM-1002` on a failed claim decides it
-- [ ] Stub test: Ctrl-C during a run leaves the claim `failed` with "Stopped by the user" and stops the run
-- [ ] `npm run check` passes
+- [x] Stub test: a run that raises leaves its claim `failed` with the error, and the queue carries on to the next claim
+- [x] Stub test: a run that finishes without a decision leaves its claim `failed` with "The agent finished without a decision"
+- [x] Stub test: with `CLM-1002` failed and `CLM-1001` and `CLM-1003` waiting, the queue works all three in id order and decides them
+- [x] Stub test: decided, in-progress and waiting-for-sign-off claims are left alone
+- [x] Stub test: `uv run -m agent CLM-1002` on a failed claim decides it
+- [x] Stub test: Ctrl-C during a run leaves the claim `failed` with "Stopped by the user" and stops the run
+- [x] `npm run check` passes
 
 ## Phase 3: Waiting on 429 and stopping on 402
 
-- [ ] Stub test: a model that raises 429 twice and then answers is retried after 30 and 60 seconds, the claim is decided, and the output shows both retries
-- [ ] Stub test: a 429 with `Retry-After: 5` waits 5 seconds, and with `Retry-After: 9999` waits 480
-- [ ] Stub test: a model that always raises 429 is retried 5 times with waits of 30, 60, 120, 240 and 480 seconds. Then the claim is `failed`, the batch stops before the next claim, and the output says where it stopped
-- [ ] Stub test: a 402 fails the claim, stops the batch at once with no wait, and says to top up
-- [ ] Stub test: each retry is its own run with a new thread id
-- [ ] Live: with `OPENROUTER_API_KEY` set to an invalid key for the one command, `uv run -m agent CLM-1001` leaves `CLM-1001` `failed` with the 401 error. With the real key, `uv run -m agent CLM-1001` decides it. (A full queue run with the real key would work all 19 failed claims, so the live check stays on one claim.)
-- [ ] `npm run check` passes
+- [x] Stub test: a model that raises 429 twice and then answers is retried after 30 and 60 seconds, the claim is decided, and the output shows both retries
+- [x] Stub test: a 429 with `Retry-After: 5` waits 5 seconds, and with `Retry-After: 9999` waits 480
+- [x] Stub test: a model that always raises 429 is retried 5 times with waits of 30, 60, 120, 240 and 480 seconds. Then the claim is `failed`, the batch stops before the next claim, and the output says where it stopped
+- [x] Stub test: a 402 fails the claim, stops the batch at once with no wait, and says to top up
+- [x] Stub test: each retry is its own run with a new thread id
+- [x] Live: `MODEL_NAME=undercover/no-such-model uv run -m agent CLM-1006` leaves `CLM-1006` `failed` with OpenRouter's 400 error. Then `uv run -m agent CLM-1006` with the real model decides it. (An invalid key can't be used, because the agent loads `.env` over the environment. A full queue run would work every failed claim, so the live check stays on one claim.) On December 4, 2026: the failure was recorded as "400: ... not a valid model ID", and the rerun approved CLM-1006 for $425.00 under Section 7, Emergency Medical
+- [x] `npm run check` passes
 
 ## Phase 4: The dashboard, end to end, and the docs
 

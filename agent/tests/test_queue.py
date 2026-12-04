@@ -104,4 +104,4 @@ def test_work_queue_with_nothing_waiting(capsys, database):
     with closing(sqlite3.connect(database)) as db, db:
         db.execute("UPDATE claims SET status = 'decided'")
     main.work_queue()
-    assert capsys.readouterr().out == "Worked 0 claims: none waiting\n"
+    assert capsys.readouterr().out == "Worked 0 claims: none to work\n"

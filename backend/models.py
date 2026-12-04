@@ -4,7 +4,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
+Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided", "failed"]
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["tool_call", "tool_result", "message"]
 
@@ -56,6 +56,7 @@ class ClaimSummary(BaseModel):
     status: Status
     decision: DecisionKind | None
     payout: float | None
+    failure: str | None
 
 
 class Claim(BaseModel):
@@ -73,6 +74,7 @@ class Claim(BaseModel):
     amount_claimed: float
     documents: list[Document]
     status: Status
+    failure: str | None
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None
@@ -174,3 +176,7 @@ class RerunRequest(BaseModel):
         min_length=1,
         description="What the agent should know when it works the claim again",
     )
+
+
+class FailRequest(BaseModel):
+    error: str = Field(min_length=1, description="Why the agent's run failed")

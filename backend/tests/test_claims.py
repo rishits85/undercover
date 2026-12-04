@@ -21,6 +21,7 @@ def test_list_claims(client):
         "status": "waiting",
         "decision": None,
         "payout": None,
+        "failure": None,
     }
 
 
@@ -36,6 +37,7 @@ def test_get_claim(client):
     assert claim["amount_paid"] == 0
     assert claim["earlier_decisions"] == []
     assert claim["feedback"] == []
+    assert claim["failure"] is None
 
 
 def test_get_policy(client):

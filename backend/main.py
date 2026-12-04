@@ -17,6 +17,7 @@ from backend.models import (
     Decision,
     DecisionRequest,
     EarlierDecision,
+    FailRequest,
     Feedback,
     Handler,
     Instructions,
@@ -85,6 +86,7 @@ def to_summary(row: sqlite3.Row) -> ClaimSummary:
         **json.loads(row["record"])
         | {
             "status": row["status"],
+            "failure": row["failure"],
             "customer_name": row["customer_name"],
             "decision": row["decision"],
             "payout": row["payout"],
@@ -128,6 +130,7 @@ def to_claim(db: sqlite3.Connection, row: sqlite3.Row) -> Claim:
         **json.loads(row["record"])
         | {
             "status": row["status"],
+            "failure": row["failure"],
             "customer_name": row["customer_name"],
             "thread_id": row["thread_id"],
             "decision": decision,
@@ -221,12 +224,25 @@ def list_handlers(db: Database) -> list[Handler]:
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str, request: StartRequest, db: Database) -> Claim:
-    """Start work on a waiting claim, which moves it to in progress."""
-    if find_claim(db, claim_id)["status"] != "waiting":
-        raise HTTPException(409, f"Claim {claim_id} is not waiting")
+    """Start work on a waiting or failed claim, which moves it to in progress."""
+    if find_claim(db, claim_id)["status"] not in ("waiting", "failed"):
+        raise HTTPException(409, f"Claim {claim_id} is not waiting or failed")
     db.execute(
-        "UPDATE claims SET status = 'in_progress', thread_id = ? WHERE claim_id = ?",
+        "UPDATE claims SET status = 'in_progress', thread_id = ?, failure = NULL"
+        " WHERE claim_id = ?",
         (request.thread_id, claim_id),
+    )
+    return to_claim(db, find_claim(db, claim_id))
+
+
+@app.post("/api/claims/{claim_id}/failure", operation_id="fail_claim")
+def fail_claim(claim_id: str, request: FailRequest, db: Database) -> Claim:
+    """Record that the agent's run on a claim failed, so the queue picks it up again."""
+    if find_claim(db, claim_id)["status"] != "in_progress":
+        raise HTTPException(409, f"Claim {claim_id} is not in progress")
+    db.execute(
+        "UPDATE claims SET status = 'failed', failure = ? WHERE claim_id = ?",
+        (request.error, claim_id),
     )
     return to_claim(db, find_claim(db, claim_id))
 

@@ -36,7 +36,8 @@ CREATE TABLE claims (
     record TEXT NOT NULL,
     status TEXT NOT NULL,
     thread_id TEXT,
-    decision_id INTEGER REFERENCES decisions
+    decision_id INTEGER REFERENCES decisions,
+    failure TEXT
 );
 CREATE TABLE decisions (
     decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,7 +74,7 @@ CREATE TABLE steps (
 CREATE VIEW claim_view AS
 SELECT
     claims.claim_id, claims.record, claims.status, claims.thread_id,
-    claims.decision_id,
+    claims.decision_id, claims.failure,
     customers.name AS customer_name,
     decisions.decision, decisions.payout, decisions.section, decisions.reason,
     decisions.decided_at,
@@ -135,7 +136,7 @@ def seed(path: Path) -> dict[str, int]:
             [(p["policy_id"], json.dumps(p)) for p in policies],
         )
         connection.executemany(
-            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL, NULL)",
+            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL, NULL, NULL)",
             [(c["claim_id"], c["customer_id"], json.dumps(c)) for c in claims],
         )
     return {

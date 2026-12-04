@@ -40,6 +40,7 @@ export const statusLabels: Record<Status, string> = {
   in_progress: "In progress",
   waiting_for_sign_off: "Waiting for sign-off",
   decided: "Decided",
+  failed: "Failed",
 };
 
 export const decisionLabels: Record<DecisionKind, string> = {

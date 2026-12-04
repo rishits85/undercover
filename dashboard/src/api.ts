@@ -1,5 +1,5 @@
 export type Status =
-  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided";
+  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided" | "failed";
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind = "tool_call" | "tool_result" | "message";
 
@@ -13,6 +13,7 @@ export interface ClaimSummary {
   status: Status;
   decision: DecisionKind | null;
   payout: number | null;
+  failure: string | null;
 }
 
 export interface Item {
@@ -67,6 +68,7 @@ export interface Claim {
   amount_claimed: number;
   documents: ClaimDocument[];
   status: Status;
+  failure: string | null;
   thread_id: string | null;
   decision: Decision | null;
   payment: Payment | null;

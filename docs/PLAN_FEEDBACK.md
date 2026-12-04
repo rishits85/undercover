@@ -75,14 +75,14 @@ Change the schema so a claim can hold several decisions and payments, with no ch
 
 ## Phase 2: `request_rerun` and payments on a rerun
 
-- [ ] pytest covers `request_rerun`: 409 for waiting and in progress, 404 for an unknown claim or handler, 422 for empty feedback, and 200 for decided (approved, declined or referred) and waiting for sign-off
-- [ ] Walked through with curl: approve `CLM-1001` for 420.00 and pay it. Send it back with feedback from `HND-02`. It is `waiting`, with one feedback entry and one earlier decision paid 420.00
-- [ ] Start it again and approve 500.00. `pay_claim` with 500.00 returns 422, and with 80.00 returns 200. `amount_paid` is 500.0
-- [ ] On a rerun that approves 420.00 or less, `pay_claim` returns 409 "has already been paid $420.00"
-- [ ] A rerun approval of 1,350.00 is held for sign-off. Signing off with `HND-01` pays the top-up
-- [ ] Each run's steps carry their own thread id
-- [ ] The OpenAPI test passes with the new operation
-- [ ] `npm run check` passes
+- [x] pytest covers `request_rerun`: 409 for waiting and in progress, 404 for an unknown claim or handler, 422 for empty feedback, and 200 for decided (approved, declined or referred) and waiting for sign-off
+- [x] Walked through with curl: approve `CLM-1001` for 420.00 and pay it. Send it back with feedback from `HND-02`. It is `waiting`, with one feedback entry and one earlier decision paid 420.00
+- [x] Start it again and approve 500.00. `pay_claim` with 500.00 returns 422, and with 80.00 returns 200. `amount_paid` is 500.0
+- [x] On a rerun that approves 420.00 or less, `pay_claim` returns 409 "has already been paid $420.00"
+- [x] A rerun approval of 1,350.00 is held for sign-off. Signing off with `HND-01` pays the top-up
+- [x] Each run's steps carry their own thread id
+- [x] The OpenAPI test passes with the new operation
+- [x] `npm run check` passes
 
 ## Phase 3: The agent and feedback
 

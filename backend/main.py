@@ -24,6 +24,7 @@ from backend.models import (
     PaymentRequest,
     Policy,
     PreviousClaim,
+    RerunRequest,
     SignOffRequest,
     StartRequest,
     Step,
@@ -274,24 +275,50 @@ def record_decision(claim_id: str, request: DecisionRequest, db: Database) -> Cl
     return to_claim(db, find_claim(db, claim_id))
 
 
+def top_up(claim: sqlite3.Row) -> float:
+    """Return what is left to pay on an approval, after everything paid before."""
+    return round(claim["payout"] - claim["amount_paid"], 2)
+
+
+def find_handler(db: sqlite3.Connection, handler_id: str) -> Handler:
+    """Return one handler, or raise a 404."""
+    row = db.execute(
+        "SELECT * FROM handlers WHERE handler_id = ?", (handler_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"Handler {handler_id} not found")
+    return Handler(**dict(row))
+
+
 @app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: str, request: PaymentRequest, db: Database) -> Payment:
-    """Pay an approved claim its payout, unless it needs a handler's sign-off."""
+    """Pay an approval what is left to pay, unless it needs a handler's sign-off."""
     claim = find_claim(db, claim_id)
     if claim["decision"] != "approve":
         raise HTTPException(409, f"Claim {claim_id} has not been approved")
     if claim["paid_at"] is not None:
         raise HTTPException(409, f"Claim {claim_id} has already been paid")
+    amount = top_up(claim)
+    if amount <= 0:
+        raise HTTPException(
+            409,
+            f"Claim {claim_id} has already been paid {dollars(claim['amount_paid'])}",
+        )
     if claim["status"] == "waiting_for_sign_off":
         raise HTTPException(
             403,
             f"A payout over {dollars(approval_limit(db))} needs a handler's sign-off",
         )
-    if round(request.amount, 2) != claim["payout"]:
-        raise HTTPException(
-            422, f"The amount must be the approved payout of {dollars(claim['payout'])}"
-        )
-    return pay(db, claim, claim["payout"], None)
+    if round(request.amount, 2) != amount:
+        message = f"The amount must be the approved payout of {dollars(amount)}"
+        if claim["amount_paid"]:
+            message = (
+                f"The amount must be {dollars(amount)}: the approved payout of"
+                f" {dollars(claim['payout'])} less the"
+                f" {dollars(claim['amount_paid'])} already paid"
+            )
+        raise HTTPException(422, message)
+    return pay(db, claim, amount, None)
 
 
 @app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
@@ -300,17 +327,31 @@ def sign_off_claim(claim_id: str, request: SignOffRequest, db: Database) -> Clai
     claim = find_claim(db, claim_id)
     if claim["status"] != "waiting_for_sign_off":
         raise HTTPException(409, f"Claim {claim_id} is not waiting for sign-off")
-    row = db.execute(
-        "SELECT * FROM handlers WHERE handler_id = ?", (request.handler_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(404, f"Handler {request.handler_id} not found")
-    handler = Handler(**dict(row))
+    handler = find_handler(db, request.handler_id)
     if not handler.can_approve_over_limit:
         raise HTTPException(
             403,
             f"{handler.name} can't sign off payouts over {dollars(approval_limit(db))}",
         )
-    pay(db, claim, claim["payout"], handler.name)
+    if top_up(claim) > 0:
+        pay(db, claim, top_up(claim), handler.name)
     db.execute("UPDATE claims SET status = 'decided' WHERE claim_id = ?", (claim_id,))
+    return to_claim(db, find_claim(db, claim_id))
+
+
+@app.post("/api/claims/{claim_id}/rerun", operation_id="request_rerun")
+def request_rerun(claim_id: str, request: RerunRequest, db: Database) -> Claim:
+    """Send a decided claim back to the queue with a handler's feedback."""
+    if find_claim(db, claim_id)["status"] not in ("decided", "waiting_for_sign_off"):
+        raise HTTPException(409, f"Claim {claim_id} has not been decided")
+    handler = find_handler(db, request.handler_id)
+    db.execute(
+        "INSERT INTO feedback (claim_id, handler_id, handler_name, text, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (claim_id, handler.handler_id, handler.name, request.feedback, now()),
+    )
+    db.execute(
+        "UPDATE claims SET status = 'waiting', decision_id = NULL WHERE claim_id = ?",
+        (claim_id,),
+    )
     return to_claim(db, find_claim(db, claim_id))

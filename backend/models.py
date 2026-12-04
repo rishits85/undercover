@@ -166,3 +166,11 @@ class PaymentRequest(BaseModel):
 
 class SignOffRequest(BaseModel):
     handler_id: str
+
+
+class RerunRequest(BaseModel):
+    handler_id: str
+    feedback: str = Field(
+        min_length=1,
+        description="What the agent should know when it works the claim again",
+    )

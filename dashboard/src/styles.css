@@ -193,6 +193,18 @@ p {
   color: #ffffff;
 }
 
+.status-failed {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.failure {
+  background: color-mix(in srgb, var(--raspberry) 20%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

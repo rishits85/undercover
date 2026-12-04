@@ -91,8 +91,10 @@ When this plan began, the student's database had 19 claims stuck In progress wit
 
 ## Phase 4: The dashboard, end to end, and the docs
 
-- [ ] vitest: the queue counts Failed claims, a failed row shows the Failed chip, and a failed claim's page shows the error and no send-back form
-- [ ] e2e: a test starts and fails a claim through the API, the queue and the claim page show it Failed with the error without a reload, and after the test starts it again the page shows In progress and two runs
-- [ ] Browser: the Failed chip and the failure message in light and dark mode follow `BRAND.md`, with no console errors
-- [ ] `docs/STATUS.md` describes the Failed state, the retries and what the command prints
-- [ ] `npm run check` passes
+- [x] vitest: the queue counts Failed claims, a failed row shows the Failed chip, and a failed claim's page shows the error and no send-back form
+- [x] e2e: a test starts and fails a claim through the API, the queue and the claim page show it Failed with the error without a reload, and after the test starts it again the page shows In progress and two runs
+- [x] Browser: the Failed chip and the failure message in light and dark mode follow `BRAND.md`, with no console errors
+- [x] `docs/STATUS.md` describes the Failed state, the retries and what the command prints
+- [x] `npm run check` passes
+
+The browser criteria were checked with a Playwright script against `npm run dev`, as no Playwright MCP server was connected. `docs/SPEC.md` and `docs/TECH_STACK.md` were updated too, at the student's request, with the needs behind feedback, reruns and retries.

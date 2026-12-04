@@ -19,10 +19,27 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 ## What the team needs to see
 
-- The queue, with where each claim stands: waiting, in progress, waiting for sign-off or decided.
+- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or failed.
 - Each claim in full, with the agent's decision and its reasons.
 - What the agent is doing on a claim while it works, step by step.
 - The agent's instructions, read only.
+- Why the agent's last run on a claim failed, when it did.
+
+## Sending a claim back
+
+A handler who reads the agent's decision often knows something the agent didn't: they have called the airline, seen the police report, or spotted a point the decision missed. A handler can send any decided claim back to the agent with feedback, and the agent works it again with that information.
+
+- Feedback is new information from a colleague. It can't change the policy wording, and the agent says in its reason how the feedback changed the decision, or why it didn't.
+- Nothing is lost. The team can see every earlier decision, every payment and every piece of feedback on the claim, along with the agent's work on each run.
+- If a claim was already paid, a new approval pays only the difference. No money is taken back when the new decision is lower, a decline or a referral. The claim page shows what was paid before, so a handler can follow up.
+
+## When the agent fails
+
+The agent depends on an outside model service, which can be busy or run out of credit. A claim must never be left stuck because of that.
+
+- A claim the agent couldn't finish is marked failed, with the reason, and the next run of the agent picks it up again, starting from the first failed claim in the queue.
+- When the model service says it is busy, the agent waits and tries again for about 15 minutes before stopping.
+- When the model service says we are out of credit, the agent stops at once and says so, since waiting won't help.
 
 ## Rules
 

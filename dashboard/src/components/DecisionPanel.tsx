@@ -12,9 +12,14 @@ export function DecisionPanel({
   return (
     <section className="panel" aria-labelledby="decision-title">
       <h2 id="decision-title">Decision</h2>
-      {decision ? (
-        <DecisionDetails decision={decision} />
-      ) : (
+      {decision && <DecisionDetails decision={decision} />}
+      {!decision && claim.failure !== null && (
+        <p className="failure">
+          The agent's last run failed: {claim.failure}. The next run of the
+          agent picks it up again.
+        </p>
+      )}
+      {!decision && claim.failure === null && (
         <p className="muted">{undecided(claim)}</p>
       )}
       <Payments claim={claim} />

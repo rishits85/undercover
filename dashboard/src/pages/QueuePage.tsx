@@ -10,6 +10,7 @@ const states: Status[] = [
   "in_progress",
   "waiting_for_sign_off",
   "decided",
+  "failed",
 ];
 
 export function QueuePage() {

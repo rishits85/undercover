@@ -106,6 +106,6 @@ The browser criteria were checked with a Playwright script against `npm run dev`
 
 ## Phase 5: End to end, and the docs
 
-- [ ] e2e: a test decides a claim through the API, sends it back from the page, works it again through the API, and sees the new decision, the history and two runs, without a reload
-- [ ] `docs/STATUS.md` describes feedback and reruns
-- [ ] `npm run check` passes
+- [x] e2e: a test decides a claim through the API, sends it back from the page, works it again through the API, and sees the new decision, the history and two runs, without a reload
+- [x] `docs/STATUS.md` describes feedback and reruns
+- [x] `npm run check` passes

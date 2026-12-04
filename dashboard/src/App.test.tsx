@@ -76,6 +76,9 @@ it("shows a claim in full", async () => {
     await screen.findByText("Checked bag arrived 30 hours late in Lisbon"),
   ).toBeDefined();
   expect(screen.getByText("Waiting")).toBeDefined();
+  expect(screen.getAllByRole("heading", { level: 2 })[0].textContent).toBe(
+    "Documents",
+  );
 });
 
 it("shows a policy without add-ons and a customer with no earlier claims", async () => {

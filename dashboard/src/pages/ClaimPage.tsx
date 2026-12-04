@@ -29,9 +29,9 @@ export function ClaimPage() {
       </div>
       <div className="claim-layout">
         <div className="column">
+          <DocumentsPanel claim={claim} />
           <ClaimDetails claim={claim} />
           <ItemsPanel claim={claim} />
-          <DocumentsPanel claim={claim} />
         </div>
         <div className="column">
           <DecisionPanel claim={claim} onSignedOff={reload} />

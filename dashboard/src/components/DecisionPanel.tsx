@@ -1,4 +1,4 @@
-import type { Claim } from "../api";
+import type { Claim, Decision } from "../api";
 import { money, time } from "../format";
 import { DecisionChip } from "./Chips";
 import { SignOffForm } from "./SignOffForm";
@@ -7,50 +7,78 @@ export function DecisionPanel({
   claim,
   onSignedOff,
 }: Readonly<{ claim: Claim; onSignedOff: () => void }>) {
-  const { decision, payment } = claim;
+  const { decision } = claim;
 
   return (
     <section className="panel" aria-labelledby="decision-title">
       <h2 id="decision-title">Decision</h2>
-      {!decision && (
-        <p className="muted">
-          {claim.status === "in_progress"
-            ? "The agent is working on this claim."
-            : "The agent hasn't started on this claim."}
-        </p>
+      {decision ? (
+        <DecisionDetails decision={decision} />
+      ) : (
+        <p className="muted">{undecided(claim)}</p>
       )}
-      {decision && (
-        <>
-          <div className="decision-line">
-            <DecisionChip decision={decision.decision} />
-            {decision.decision === "approve" && (
-              <span className="payout mono">{money(decision.payout)}</span>
-            )}
-          </div>
-          <p className="section-ref">{decision.section}</p>
-          <p className="reason">{decision.reason}</p>
-          <p className="small muted">Decided at {time(decision.decided_at)}</p>
-        </>
+      <Payments claim={claim} />
+      {decision && claim.status === "waiting_for_sign_off" && (
+        <div className="sign-off">
+          <p>
+            The payout of <span className="mono">{money(decision.payout)}</span>{" "}
+            is over the approval limit and waits for a handler's sign-off.
+          </p>
+          <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
+        </div>
       )}
+    </section>
+  );
+}
+
+function undecided(claim: Claim): string {
+  if (claim.status === "in_progress")
+    return "The agent is working on this claim.";
+  if (claim.feedback.length > 0)
+    return "Sent back to the agent. It works the claim again on its next run.";
+  return "The agent hasn't started on this claim.";
+}
+
+function DecisionDetails({ decision }: Readonly<{ decision: Decision }>) {
+  return (
+    <>
+      <div className="decision-line">
+        <DecisionChip decision={decision.decision} />
+        {decision.decision === "approve" && (
+          <span className="payout mono">{money(decision.payout)}</span>
+        )}
+      </div>
+      <p className="section-ref">{decision.section}</p>
+      <p className="reason">{decision.reason}</p>
+      <p className="small muted">Decided at {time(decision.decided_at)}</p>
+    </>
+  );
+}
+
+function Payments({ claim }: Readonly<{ claim: Claim }>) {
+  const { decision, payment } = claim;
+  const paidEarlier = claim.amount_paid - (payment?.amount ?? 0);
+  const unpaid =
+    decision?.decision === "approve" &&
+    !payment &&
+    claim.status === "decided" &&
+    claim.amount_paid < decision.payout;
+
+  return (
+    <>
       {payment && (
         <p className="payment">
           Paid <span className="mono">{money(payment.amount)}</span>
           {payment.signed_off_by && `, signed off by ${payment.signed_off_by}`}
         </p>
       )}
-      {decision?.decision === "approve" &&
-        !payment &&
-        claim.status === "decided" && <p className="payment">Not paid yet</p>}
-      {decision && claim.status === "waiting_for_sign_off" && (
-        <div className="sign-off">
-          <p>
-            The payment of{" "}
-            <span className="mono">{money(decision.payout)}</span> is over the
-            approval limit and waits for a handler's sign-off.
-          </p>
-          <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
-        </div>
+      {paidEarlier > 0 && (
+        <p className="payment">
+          Paid <span className="mono">{money(paidEarlier)}</span> under an
+          earlier decision
+        </p>
       )}
-    </section>
+      {unpaid && <p className="payment">Not paid yet</p>}
+    </>
   );
 }

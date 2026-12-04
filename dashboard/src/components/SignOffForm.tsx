@@ -21,7 +21,7 @@ export function SignOffForm({
   }
 
   return (
-    <form className="sign-off-form" onSubmit={submit}>
+    <form className="handler-form" onSubmit={submit}>
       <label>
         Handler
         <select

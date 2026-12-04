@@ -163,4 +163,9 @@ export const api = {
   listHandlers: () => request<Handler[]>("/api/handlers"),
   signOff: (claimId: string, handlerId: string) =>
     post<Claim>(`${claimPath(claimId)}/sign-off`, { handler_id: handlerId }),
+  rerun: (claimId: string, handlerId: string, feedback: string) =>
+    post<Claim>(`${claimPath(claimId)}/rerun`, {
+      handler_id: handlerId,
+      feedback,
+    }),
 };

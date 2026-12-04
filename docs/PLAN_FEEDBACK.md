@@ -96,11 +96,13 @@ Change the schema so a claim can hold several decisions and payments, with no ch
 
 ## Phase 4: The dashboard
 
-- [ ] vitest covers the send-back form (sending, empty feedback, an error from the backend), the history panel, steps grouped by run, and the "Paid under an earlier decision" note
-- [ ] Browser: on a decided claim, the form sends the claim back and the page shows Waiting without a reload. The form doesn't appear on a waiting or in-progress claim
-- [ ] Browser: after a rerun, the history shows the earlier decision and the feedback, and the steps show Run 1 and Run 2
-- [ ] Browser: screenshots in light and dark mode follow `BRAND.md`, with no console errors
-- [ ] `npm run check` passes
+- [x] vitest covers the send-back form (sending, empty feedback, an error from the backend), the history panel, steps grouped by run, and the "Paid under an earlier decision" note
+- [x] Browser: on a decided claim, the form sends the claim back and the page shows Waiting without a reload. The form doesn't appear on a waiting or in-progress claim
+- [x] Browser: after a rerun, the history shows the earlier decision and the feedback, and the steps show Run 1 and Run 2
+- [x] Browser: screenshots in light and dark mode follow `BRAND.md`, with no console errors
+- [x] `npm run check` passes
+
+The browser criteria were checked with a Playwright script against `npm run dev`, as no Playwright MCP server was connected. Steps are headed by run only once a claim has more than one run, so a claim worked once looks as before.
 
 ## Phase 5: End to end, and the docs
 

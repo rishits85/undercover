@@ -19,19 +19,42 @@ export function StepList({ claimId }: Readonly<{ claimId: string }>) {
           No steps yet. They appear here as the agent works.
         </p>
       )}
-      {steps && steps.length > 0 && (
-        <ol className="steps">
-          {steps.map((step) => (
-            <li key={step.step_id} className={`step step-${step.kind}`}>
-              <span className="step-time small muted">
-                {time(step.created_at)}
-              </span>
-              <StepBody step={step} />
-            </li>
-          ))}
-        </ol>
-      )}
+      {steps && steps.length > 0 && <Runs steps={steps} />}
     </section>
+  );
+}
+
+// Groups the steps by the run they belong to, newest run first, with a
+// heading for each run once a claim has been worked more than once.
+function Runs({ steps }: Readonly<{ steps: Step[] }>) {
+  const runs = new Map<string, Step[]>();
+  for (const step of steps)
+    runs.set(step.thread_id, [...(runs.get(step.thread_id) ?? []), step]);
+  if (runs.size === 1) return <Steps steps={steps} />;
+  return (
+    <div className="runs">
+      {[...runs.values()]
+        .map((run, index) => (
+          <div key={run[0].thread_id}>
+            <h3>Run {index + 1}</h3>
+            <Steps steps={run} />
+          </div>
+        ))
+        .reverse()}
+    </div>
+  );
+}
+
+function Steps({ steps }: Readonly<{ steps: Step[] }>) {
+  return (
+    <ol className="steps">
+      {steps.map((step) => (
+        <li key={step.step_id} className={`step step-${step.kind}`}>
+          <span className="step-time small muted">{time(step.created_at)}</span>
+          <StepBody step={step} />
+        </li>
+      ))}
+    </ol>
   );
 }
 

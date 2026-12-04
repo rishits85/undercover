@@ -377,7 +377,7 @@ p {
   padding: 14px 16px;
 }
 
-.sign-off-form {
+.handler-form {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -385,15 +385,16 @@ p {
   margin-top: 12px;
 }
 
-.sign-off-form label {
+.handler-form label {
   display: grid;
   gap: 4px;
   font-size: 0.8rem;
   color: var(--muted);
 }
 
-.sign-off-form select,
-.sign-off-form button {
+.handler-form select,
+.handler-form textarea,
+.handler-form button {
   font: inherit;
   font-size: 0.95rem;
   border-radius: 999px;
@@ -401,20 +402,35 @@ p {
   border: none;
 }
 
-.sign-off-form select {
+.handler-form textarea {
+  border-radius: 12px;
+  resize: vertical;
+  color: var(--ink);
+}
+
+.handler-form.feedback-form select,
+.handler-form.feedback-form textarea {
+  background: var(--inset);
+}
+
+.feedback-text {
+  flex-basis: 100%;
+}
+
+.handler-form select {
   background: var(--panel);
   color: var(--ink);
   min-width: 200px;
 }
 
-.sign-off-form button {
+.handler-form button {
   background: var(--sea-green);
   color: var(--midnight);
   font-weight: 600;
   cursor: pointer;
 }
 
-.sign-off-form button:disabled {
+.handler-form button:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -425,6 +441,15 @@ p {
   background: color-mix(in srgb, var(--raspberry) 20%, transparent);
   border-radius: 8px;
   padding: 8px 12px;
+}
+
+.runs {
+  display: grid;
+  gap: 16px;
+}
+
+.runs h3 {
+  margin-bottom: 8px;
 }
 
 .steps {

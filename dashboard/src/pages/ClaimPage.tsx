@@ -3,8 +3,10 @@ import { useParams } from "react-router";
 import { ApiError, api, type Claim } from "../api";
 import { StatusChip } from "../components/Chips";
 import { DecisionPanel } from "../components/DecisionPanel";
+import { FeedbackForm } from "../components/FeedbackForm";
 import { Message } from "../components/Message";
 import { HistoryPanel, PolicyPanel } from "../components/PolicyPanels";
+import { RerunHistory } from "../components/RerunHistory";
 import { StepList } from "../components/StepList";
 import { date, label, money } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
@@ -35,6 +37,11 @@ export function ClaimPage() {
         </div>
         <div className="column">
           <DecisionPanel claim={claim} onSignedOff={reload} />
+          {(claim.status === "decided" ||
+            claim.status === "waiting_for_sign_off") && (
+            <FeedbackForm claimId={claim.claim_id} onSent={reload} />
+          )}
+          <RerunHistory claim={claim} />
           <StepList claimId={claim.claim_id} />
           <PolicyPanel policyId={claim.policy_id} />
           <HistoryPanel customerId={claim.customer_id} />

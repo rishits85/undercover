@@ -35,10 +35,12 @@ CREATE TABLE claims (
     customer_id TEXT NOT NULL REFERENCES customers,
     record TEXT NOT NULL,
     status TEXT NOT NULL,
-    thread_id TEXT
+    thread_id TEXT,
+    decision_id INTEGER REFERENCES decisions
 );
 CREATE TABLE decisions (
-    claim_id TEXT PRIMARY KEY REFERENCES claims,
+    decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id TEXT NOT NULL REFERENCES claims,
     decision TEXT NOT NULL,
     payout REAL NOT NULL,
     section TEXT NOT NULL,
@@ -46,10 +48,19 @@ CREATE TABLE decisions (
     decided_at TEXT NOT NULL
 );
 CREATE TABLE payments (
-    claim_id TEXT PRIMARY KEY REFERENCES claims,
+    decision_id INTEGER PRIMARY KEY REFERENCES decisions,
+    claim_id TEXT NOT NULL REFERENCES claims,
     amount REAL NOT NULL,
     paid_at TEXT NOT NULL,
     signed_off_by TEXT
+);
+CREATE TABLE feedback (
+    feedback_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id TEXT NOT NULL REFERENCES claims,
+    handler_id TEXT NOT NULL REFERENCES handlers,
+    handler_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 CREATE TABLE steps (
     step_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,14 +73,17 @@ CREATE TABLE steps (
 CREATE VIEW claim_view AS
 SELECT
     claims.claim_id, claims.record, claims.status, claims.thread_id,
+    claims.decision_id,
     customers.name AS customer_name,
     decisions.decision, decisions.payout, decisions.section, decisions.reason,
     decisions.decided_at,
-    payments.amount, payments.paid_at, payments.signed_off_by
+    payments.amount, payments.paid_at, payments.signed_off_by,
+    (SELECT coalesce(sum(amount), 0) FROM payments AS paid
+     WHERE paid.claim_id = claims.claim_id) AS amount_paid
 FROM claims
 JOIN customers USING (customer_id)
-LEFT JOIN decisions USING (claim_id)
-LEFT JOIN payments USING (claim_id);
+LEFT JOIN decisions USING (decision_id)
+LEFT JOIN payments USING (decision_id);
 """
 
 
@@ -121,7 +135,7 @@ def seed(path: Path) -> dict[str, int]:
             [(p["policy_id"], json.dumps(p)) for p in policies],
         )
         connection.executemany(
-            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL)",
+            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL, NULL)",
             [(c["claim_id"], c["customer_id"], json.dumps(c)) for c in claims],
         )
     return {

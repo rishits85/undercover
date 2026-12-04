@@ -41,6 +41,17 @@ export interface Payment {
   signed_off_by: string | null;
 }
 
+export interface EarlierDecision extends Decision {
+  payment: Payment | null;
+}
+
+export interface Feedback {
+  handler_id: string;
+  handler_name: string;
+  text: string;
+  created_at: string;
+}
+
 export interface Claim {
   claim_id: string;
   policy_id: string;
@@ -59,6 +70,9 @@ export interface Claim {
   thread_id: string | null;
   decision: Decision | null;
   payment: Payment | null;
+  amount_paid: number;
+  earlier_decisions: EarlierDecision[];
+  feedback: Feedback[];
 }
 
 export interface Policy {

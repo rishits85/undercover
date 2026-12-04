@@ -35,6 +35,17 @@ class Payment(BaseModel):
     signed_off_by: str | None
 
 
+class EarlierDecision(Decision):
+    payment: Payment | None
+
+
+class Feedback(BaseModel):
+    handler_id: str
+    handler_name: str
+    text: str
+    created_at: str
+
+
 class ClaimSummary(BaseModel):
     claim_id: str
     customer_name: str
@@ -65,6 +76,9 @@ class Claim(BaseModel):
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None
+    amount_paid: float
+    earlier_decisions: list[EarlierDecision]
+    feedback: list[Feedback]
 
 
 class Trip(BaseModel):

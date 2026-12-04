@@ -68,10 +68,10 @@ The rule for paid claims needs your review. When the agent approves a claim agai
 
 Change the schema so a claim can hold several decisions and payments, with no change in behavior.
 
-- [ ] Every existing backend and agent test passes unchanged
-- [ ] `uv run -m backend.seed` still prints `Seeded 25 claims, 50 policies, 49 customers and 3 handlers into undercover.db`
-- [ ] `curl -s localhost:8000/api/claims/CLM-1001` has the same fields as before, plus `feedback: []`, `earlier_decisions: []` and `amount_paid: 0.0`
-- [ ] `npm run check` passes
+- [x] Every existing backend and agent test passes unchanged
+- [x] `uv run -m backend.seed` still prints `Seeded 25 claims, 50 policies, 49 customers and 3 handlers into undercover.db`
+- [x] `curl -s localhost:8000/api/claims/CLM-1001` has the same fields as before, plus `feedback: []`, `earlier_decisions: []` and `amount_paid: 0.0`
+- [x] `npm run check` passes
 
 ## Phase 2: `request_rerun` and payments on a rerun
 

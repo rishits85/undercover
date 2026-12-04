@@ -16,6 +16,8 @@ from backend.models import (
     ClaimSummary,
     Decision,
     DecisionRequest,
+    EarlierDecision,
+    Feedback,
     Handler,
     Instructions,
     Payment,
@@ -89,14 +91,38 @@ def to_summary(row: sqlite3.Row) -> ClaimSummary:
     )
 
 
-def to_claim(row: sqlite3.Row) -> Claim:
-    """Build a claim in full, with its decision and payment, from its row."""
+def earlier_decisions(
+    db: sqlite3.Connection, claim_id: str, current: int | None
+) -> list[EarlierDecision]:
+    """Return a claim's replaced decisions, oldest first, each with its payment."""
+    rows = db.execute(
+        "SELECT * FROM decisions LEFT JOIN payments USING (decision_id, claim_id)"
+        " WHERE claim_id = ? AND decision_id IS NOT ? ORDER BY decision_id",
+        (claim_id, current),
+    ).fetchall()
+    return [
+        EarlierDecision(
+            **{field: row[field] for field in Decision.model_fields},
+            payment=None
+            if row["paid_at"] is None
+            else Payment(**{field: row[field] for field in Payment.model_fields}),
+        )
+        for row in rows
+    ]
+
+
+def to_claim(db: sqlite3.Connection, row: sqlite3.Row) -> Claim:
+    """Build a claim in full, with its decisions, payments and feedback."""
     decision = None
     if row["decision"] is not None:
         decision = Decision(**{field: row[field] for field in Decision.model_fields})
     payment = None
     if row["paid_at"] is not None:
         payment = Payment(**{field: row[field] for field in Payment.model_fields})
+    feedback = db.execute(
+        "SELECT * FROM feedback WHERE claim_id = ? ORDER BY feedback_id",
+        (row["claim_id"],),
+    ).fetchall()
     return Claim(
         **json.loads(row["record"])
         | {
@@ -105,18 +131,32 @@ def to_claim(row: sqlite3.Row) -> Claim:
             "thread_id": row["thread_id"],
             "decision": decision,
             "payment": payment,
+            "amount_paid": row["amount_paid"],
+            "earlier_decisions": earlier_decisions(
+                db, row["claim_id"], row["decision_id"]
+            ),
+            "feedback": [
+                Feedback(**{field: f[field] for field in Feedback.model_fields})
+                for f in feedback
+            ],
         }
     )
 
 
 def pay(
-    db: sqlite3.Connection, claim_id: str, amount: float, signed_off_by: str | None
+    db: sqlite3.Connection, claim: sqlite3.Row, amount: float, signed_off_by: str | None
 ) -> Payment:
-    """Record a payment on a claim."""
+    """Record a payment against a claim's current decision."""
     payment = Payment(amount=amount, paid_at=now(), signed_off_by=signed_off_by)
     db.execute(
-        "INSERT INTO payments VALUES (?, ?, ?, ?)",
-        (claim_id, payment.amount, payment.paid_at, payment.signed_off_by),
+        "INSERT INTO payments VALUES (?, ?, ?, ?, ?)",
+        (
+            claim["decision_id"],
+            claim["claim_id"],
+            payment.amount,
+            payment.paid_at,
+            payment.signed_off_by,
+        ),
     )
     return payment
 
@@ -137,7 +177,7 @@ def list_claims(db: Database) -> list[ClaimSummary]:
 @app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def get_claim(claim_id: str, db: Database) -> Claim:
     """Get one claim in full: the story, the items claimed and the documents."""
-    return to_claim(find_claim(db, claim_id))
+    return to_claim(db, find_claim(db, claim_id))
 
 
 @app.get("/api/policies/{policy_id}", operation_id="get_policy")
@@ -187,7 +227,7 @@ def start_claim(claim_id: str, request: StartRequest, db: Database) -> Claim:
         "UPDATE claims SET status = 'in_progress', thread_id = ? WHERE claim_id = ?",
         (request.thread_id, claim_id),
     )
-    return to_claim(find_claim(db, claim_id))
+    return to_claim(db, find_claim(db, claim_id))
 
 
 @app.post("/api/claims/{claim_id}/steps", operation_id="record_step")
@@ -221,15 +261,17 @@ def record_decision(claim_id: str, request: DecisionRequest, db: Database) -> Cl
         raise HTTPException(409, f"Claim {claim_id} is not in progress")
     payout = round(request.payout, 2)
     held = request.decision == "approve" and payout > approval_limit(db)
-    db.execute(
-        "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+    decision_id = db.execute(
+        "INSERT INTO decisions"
+        " (claim_id, decision, payout, section, reason, decided_at)"
+        " VALUES (?, ?, ?, ?, ?, ?) RETURNING decision_id",
         (claim_id, request.decision, payout, request.section, request.reason, now()),
-    )
+    ).fetchone()[0]
     db.execute(
-        "UPDATE claims SET status = ? WHERE claim_id = ?",
-        ("waiting_for_sign_off" if held else "decided", claim_id),
+        "UPDATE claims SET status = ?, decision_id = ? WHERE claim_id = ?",
+        ("waiting_for_sign_off" if held else "decided", decision_id, claim_id),
     )
-    return to_claim(find_claim(db, claim_id))
+    return to_claim(db, find_claim(db, claim_id))
 
 
 @app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
@@ -249,7 +291,7 @@ def pay_claim(claim_id: str, request: PaymentRequest, db: Database) -> Payment:
         raise HTTPException(
             422, f"The amount must be the approved payout of {dollars(claim['payout'])}"
         )
-    return pay(db, claim_id, claim["payout"], None)
+    return pay(db, claim, claim["payout"], None)
 
 
 @app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
@@ -269,6 +311,6 @@ def sign_off_claim(claim_id: str, request: SignOffRequest, db: Database) -> Clai
             403,
             f"{handler.name} can't sign off payouts over {dollars(approval_limit(db))}",
         )
-    pay(db, claim_id, claim["payout"], handler.name)
+    pay(db, claim, claim["payout"], handler.name)
     db.execute("UPDATE claims SET status = 'decided' WHERE claim_id = ?", (claim_id,))
-    return to_claim(find_claim(db, claim_id))
+    return to_claim(db, find_claim(db, claim_id))

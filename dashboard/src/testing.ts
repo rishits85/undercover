@@ -56,6 +56,9 @@ export const claim: Claim = {
   thread_id: null,
   decision: null,
   payment: null,
+  amount_paid: 0,
+  earlier_decisions: [],
+  feedback: [],
 };
 
 export const summary: ClaimSummary = {

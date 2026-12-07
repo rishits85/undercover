@@ -1,6 +1,6 @@
 # Status
 
-The claims pilot in `docs/PLAN.md` is built: all six phases are done. Handler feedback and reruns in `docs/PLAN_FEEDBACK.md` are built: all five phases are done. Retrying failed claims in `docs/PLAN_RETRY.md` is built: all four phases are done. Running the agent on other model providers in `docs/PLAN_PROVIDERS.md` is in progress: phases 1 and 2 of 5 are done.
+The claims pilot in `docs/PLAN.md` is built: all six phases are done. Handler feedback and reruns in `docs/PLAN_FEEDBACK.md` are built: all five phases are done. Retrying failed claims in `docs/PLAN_RETRY.md` is built: all four phases are done. Running the agent on other model providers in `docs/PLAN_PROVIDERS.md` is in progress: phases 1 to 3 of 5 are done.
 
 ## Running it
 

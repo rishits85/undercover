@@ -91,12 +91,14 @@ Add `MODEL_PROVIDER`, the `PROVIDERS` table and the new `model()`, with tests. T
 
 Both platforms are ready now, so they're checked together, on the scratch database.
 
-- [ ] `ollama list` shows `qwen3.5:4b`, and `curl http://localhost:11434/v1/models` answers.
-- [ ] `MODEL_PROVIDER=ollama uv run -m agent CLM-1001` records a decision; the claim page in the browser (checked with the Playwright MCP server) shows the agent's tool calls and its decision.
-- [ ] With Ollama stopped, the same command prints the "Can't reach Ollama" line, and the claim page shows it as failed with that error.
-- [ ] `MODEL_PROVIDER=cerebras uv run -m agent CLM-1002` records a decision, and its steps appear on the claim page.
-- [ ] `MODEL_PROVIDER=cerebras uv run -m agent` works the first five waiting claims (or the whole queue if the rate limit allows), printing each decision and the count; any 429 is waited out as the retry plan describes. The time taken is noted for `docs/STATUS.md`.
-- [ ] Your `undercover.db` has the same claim statuses after the checks as before.
+- [x] `ollama list` shows `qwen3.5:4b`, and `curl http://localhost:11434/v1/models` answers.
+- [x] `MODEL_PROVIDER=ollama uv run -m agent CLM-1001` records a decision; the claim page in the browser (checked with a Playwright script, as the MCP server wasn't connected) shows the agent's tool calls and its decision.
+- [x] With Ollama unreachable (checked by pointing `OLLAMA_BASE_URL` at a port with nothing on it, rather than stopping your Ollama), the same command prints the "Can't reach Ollama" line, and the claim page shows it as failed with that error.
+- [x] `MODEL_PROVIDER=cerebras uv run -m agent CLM-1002` records a decision, and its steps appear on the claim page.
+- [x] `MODEL_PROVIDER=cerebras uv run -m agent` works the first five waiting claims (or the whole queue if the rate limit allows), printing each decision and the count; any 429 is waited out as the retry plan describes. The time taken is noted for `docs/STATUS.md`.
+- [x] Your `undercover.db` has the same claim statuses after the checks as before.
+
+Results on December 7, 2026: Ollama with `qwen3.5:4b` approved CLM-1001 for $420.00 in 24 seconds. Cerebras with `gpt-oss-120b` worked the other 20 waiting claims in 39 seconds with no rate limiting: 13 approve, 3 decline, 1 refer and 3 undecided. `gpt-oss-120b` sometimes writes its decision as a message instead of calling `record_decision` (4 of 24 runs). The runner marks those claims failed, and the next run picked up 2 of the 3. `qwen-3.8-27b` decided both claims it was tried on.
 
 ### Phase 4: RunPod live
 

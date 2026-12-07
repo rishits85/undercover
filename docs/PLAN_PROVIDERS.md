@@ -112,7 +112,7 @@ This phase creates a paid resource, so it starts by asking you. Nothing is creat
 
 ### Phase 5: documents and the full check
 
-- [ ] `docs/TECH_STACK.md` describes the four providers and `MODEL_PROVIDER`.
-- [ ] `docs/STATUS.md` gives the command for each provider (for macOS and PowerShell), the keys each needs, and the results of the live runs in Phases 3 and 4.
-- [ ] `.env.example` (created if missing) lists `MODEL_PROVIDER`, `MODEL_NAME`, `OLLAMA_BASE_URL`, `CEREBRAS_API_KEY`, `RUNPOD_API_KEY` and `RUNPOD_ENDPOINT_ID` with no values.
-- [ ] `npm run check` passes in full, including the Playwright tests.
+- [x] `docs/TECH_STACK.md` describes the four providers and `MODEL_PROVIDER`.
+- [x] `docs/STATUS.md` gives the command for each provider (for macOS and PowerShell), the keys each needs, and the results of the live runs in Phases 3 and 4.
+- [x] `.env.example` (created if missing) lists `MODEL_PROVIDER`, `MODEL_NAME`, `OLLAMA_BASE_URL`, `CEREBRAS_API_KEY`, `RUNPOD_API_KEY` and `RUNPOD_ENDPOINT_ID` with no values.
+- [x] `npm run check` passes in full, including the Playwright tests.

@@ -1,13 +1,18 @@
 # Status
 
-The claims pilot in `docs/PLAN.md` is built: all six phases are done. Handler feedback and reruns in `docs/PLAN_FEEDBACK.md` are built: all five phases are done. Retrying failed claims in `docs/PLAN_RETRY.md` is built: all four phases are done. Running the agent on other model providers in `docs/PLAN_PROVIDERS.md` is in progress: phases 1 to 3 of 5 are done.
+The claims pilot in `docs/PLAN.md` is built: all six phases are done. Handler feedback and reruns in `docs/PLAN_FEEDBACK.md` are built: all five phases are done. Retrying failed claims in `docs/PLAN_RETRY.md` is built: all four phases are done. Running the agent on other model providers in `docs/PLAN_PROVIDERS.md` is in progress: phases 1, 2, 3 and 5 are done, and phase 4, the live check on RunPod, waits for a RunPod endpoint.
 
 ## Running it
 
 - `npm run dev` starts the backend on port 8000 and the dashboard on http://localhost:5173.
 - `uv run -m backend.seed` rebuilds the database from `data/`, putting every claim back in the queue.
-- `uv run -m agent` works every failed or waiting claim in queue order, so it picks up from the first claim that failed. It prints each decision, then a count. `uv run -m agent CLM-1001` works one claim, including a failed one. Both use the real model through OpenRouter. A claim a handler has sent back is waiting, so either command works it again.
+- `uv run -m agent` works every failed or waiting claim in queue order, so it picks up from the first claim that failed. It prints each decision, then a count. `uv run -m agent CLM-1001` works one claim, including a failed one. Both use the real model through OpenRouter, or the provider in `MODEL_PROVIDER`. A claim a handler has sent back is waiting, so either command works it again.
 - When OpenRouter answers 429 (rate limited), the command waits 30 seconds, then 1, 2, 4 and 8 minutes, or as long as its `Retry-After` header asks, up to 8 minutes, and tries the claim again. After 5 retries it marks the claim failed and stops: `Rate limited by OpenRouter: stopped at CLM-1007. Run again later to pick up from there.` When OpenRouter answers 402 (out of credit), it stops at once: `Out of OpenRouter credit: stopped at CLM-1007. Top up, then run again.` Any other error fails that claim and the run moves on. Ctrl-C marks the claim being worked failed with "Stopped by the user".
+- Other model providers: set `MODEL_PROVIDER` in `.env` or for one command. `.env.example` lists every setting.
+  - Ollama, free and local: `MODEL_PROVIDER=ollama uv run -m agent CLM-1001` (PowerShell: `$env:MODEL_PROVIDER="ollama"; uv run -m agent CLM-1001`). Needs Ollama running with `qwen3.5:4b` pulled, or another tool-calling model in `MODEL_NAME`. `OLLAMA_BASE_URL` points it at another machine.
+  - Cerebras: `MODEL_PROVIDER=cerebras uv run -m agent`. Needs `CEREBRAS_API_KEY`. Uses `gpt-oss-120b`; `MODEL_NAME=qwen-3.8-27b` picks the other model the key offers.
+  - RunPod: `MODEL_PROVIDER=runpod MODEL_NAME=Qwen/Qwen3-8B uv run -m agent`. Needs `RUNPOD_API_KEY` and `RUNPOD_ENDPOINT_ID` for a Serverless vLLM endpoint with tool calling on (`ENABLE_AUTO_TOOL_CHOICE=true`, `TOOL_CALL_PARSER=hermes`). No endpoint has been created yet.
+  - The 429 and 402 rules apply to every provider, and the messages name it. When the provider can't be reached, the command marks the claim failed and stops: `Can't reach Ollama at http://localhost:11434/v1: stopped at CLM-1001. Is it running?`
 
 ## Built
 
@@ -18,6 +23,8 @@ The claims pilot in `docs/PLAN.md` is built: all six phases are done. Handler fe
 - `e2e/`: tests of the three pages, the agent's steps appearing on a claim page, a handler signing off a held payout, a handler sending a paid claim back and the claim being worked again, and a failed claim showing its error and being started again. Playwright runs its own backend on port 8001 with `e2e/undercover.db`, and its own dashboard on port 5174, so it can run next to `npm run dev`.
 
 ## Last live run
+
+On December 7, 2026, on a scratch database: Ollama with `qwen3.5:4b` approved CLM-1001 for $420.00 in 24 seconds. Cerebras with `gpt-oss-120b` worked the other 20 waiting claims in 39 seconds with no rate limiting: 13 approve, 3 decline, 1 refer and 3 undecided. `gpt-oss-120b` sometimes writes its decision as a message instead of calling `record_decision`; those claims are marked failed and a second run decided 2 of the 3.
 
 On September 27, 2026, `uv run -m agent` with `openai/gpt-6-luna` worked all 25 claims in 2 minutes 47 seconds: 17 approve, 5 decline and 3 refer. Three approvals were over $1,000 and waited for sign-off (CLM-1003, CLM-1008 and CLM-1011), and every other approval was paid its payout. These decisions have not yet been scored against the handlers' decisions in `data/evals/`.
 

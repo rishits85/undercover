@@ -182,7 +182,7 @@ def attempt(claim_id: str) -> str:
 
 
 def wait_before(retry: int, error: openai.RateLimitError) -> float:
-    """Wait as long as OpenRouter asks, up to the longest backoff, or back off."""
+    """Wait as long as the provider asks, up to the longest backoff, or back off."""
     try:
         return min(float(error.response.headers["retry-after"]), RETRY_WAITS[-1])
     except (KeyError, ValueError):
@@ -190,7 +190,8 @@ def wait_before(retry: int, error: openai.RateLimitError) -> float:
 
 
 def work_claim(claim_id: str) -> str:
-    """Work one claim, waiting and retrying while OpenRouter limits the rate."""
+    """Work one claim, waiting and retrying while the provider limits the rate."""
+    chosen = provider()
     retries = 0
     while True:
         try:
@@ -198,7 +199,7 @@ def work_claim(claim_id: str) -> str:
         except openai.RateLimitError as error:
             if retries == len(RETRY_WAITS):
                 raise StopBatch(
-                    f"Rate limited: stopped at {claim_id}."
+                    f"Rate limited by {chosen.label}: stopped at {claim_id}."
                     " Run again later to pick up from there."
                 ) from error
             wait = wait_before(retries, error)
@@ -212,10 +213,15 @@ def work_claim(claim_id: str) -> str:
         except openai.APIStatusError as error:
             if error.status_code == OUT_OF_CREDIT:
                 raise StopBatch(
-                    f"Out of OpenRouter credit: stopped at {claim_id}."
+                    f"Out of {chosen.label} credit: stopped at {claim_id}."
                     " Top up, then run again."
                 ) from error
             raise
+        except openai.APIConnectionError as error:
+            raise StopBatch(
+                f"Can't reach {chosen.label} at {chosen.base_url}:"
+                f" stopped at {claim_id}. Is it running?"
+            ) from error
 
 
 def work_queue() -> None:

@@ -22,6 +22,12 @@ class FlakyModel(StubModel):
         return super()._generate(messages, stop, run_manager, **kwargs)
 
 
+def connection_error():
+    return openai.APIConnectionError(
+        request=httpx2.Request("POST", "http://localhost:11434/v1/chat/completions")
+    )
+
+
 def openrouter_error(status, retry_after=None):
     headers = {} if retry_after is None else {"retry-after": retry_after}
     response = httpx2.Response(
@@ -221,7 +227,8 @@ def test_a_rate_limit_that_lasts_stops_the_batch(
     assert waits == [30, 60, 120, 240, 480]
     assert capsys.readouterr().out.splitlines()[-3:] == [
         "CLM-1001  failed",
-        "Rate limited: stopped at CLM-1001. Run again later to pick up from there.",
+        "Rate limited by OpenRouter: stopped at CLM-1001."
+        " Run again later to pick up from there.",
         "Worked 1 claims: 1 failed",
     ]
     claim = get(client, "CLM-1001")
@@ -283,3 +290,59 @@ def test_each_retry_is_a_new_run(monkeypatch, only, waits):
     main.work_queue()
     assert len(threads) == 3
     assert len(set(threads)) == 3
+
+
+# Other providers
+
+
+def test_out_of_credit_names_the_provider(monkeypatch, capsys, only):
+    monkeypatch.setenv("MODEL_PROVIDER", "cerebras")
+    only("CLM-1001")
+    use(monkeypatch, FlakyModel(messages=iter([]), errors=[openrouter_error(402)]))
+    cli.main(["CLM-1001"])
+    assert capsys.readouterr().out == (
+        "Out of Cerebras credit: stopped at CLM-1001. Top up, then run again.\n"
+    )
+
+
+def test_a_lasting_rate_limit_names_the_provider(monkeypatch, capsys, only, waits):
+    monkeypatch.setenv("MODEL_PROVIDER", "cerebras")
+    only("CLM-1001")
+    use(monkeypatch, FlakyModel(messages=iter([]), errors=[openrouter_error(429)] * 6))
+    cli.main(["CLM-1001"])
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Rate limited by Cerebras: stopped at CLM-1001."
+        " Run again later to pick up from there."
+    )
+
+
+UNREACHABLE = (
+    "Can't reach Ollama at http://localhost:11434/v1:"
+    " stopped at CLM-1001. Is it running?"
+)
+
+
+def test_an_unreachable_provider_stops_the_batch(monkeypatch, capsys, client, only):
+    monkeypatch.setenv("MODEL_PROVIDER", "ollama")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    only("CLM-1001", "CLM-1002")
+    use(monkeypatch, FlakyModel(messages=iter([]), errors=[connection_error()]))
+    main.work_queue()
+    assert capsys.readouterr().out.splitlines() == [
+        "CLM-1001  failed",
+        UNREACHABLE,
+        "Worked 1 claims: 1 failed",
+    ]
+    claim = get(client, "CLM-1001")
+    assert claim["status"] == "failed"
+    assert claim["failure"] == "Connection error."
+    assert get(client, "CLM-1002")["status"] == "waiting"
+
+
+def test_an_unreachable_provider_on_the_command_line(monkeypatch, capsys, only):
+    monkeypatch.setenv("MODEL_PROVIDER", "ollama")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    only("CLM-1001")
+    use(monkeypatch, FlakyModel(messages=iter([]), errors=[connection_error()]))
+    cli.main(["CLM-1001"])
+    assert capsys.readouterr().out == UNREACHABLE + "\n"

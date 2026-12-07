@@ -82,10 +82,10 @@ Add `MODEL_PROVIDER`, the `PROVIDERS` table and the new `model()`, with tests. T
 
 ### Phase 2: errors that name the provider
 
-- [ ] The 429 and 402 stop messages name the provider in use; the existing retry tests are updated and pass, and a new test checks a Cerebras 402 message.
-- [ ] An `APIConnectionError` during a queue run marks the claim failed with a readable error, prints the "Can't reach" line and stops the batch; a test with a stub model that raises it checks all three, and that later claims stay waiting.
-- [ ] `uv run -m agent CLM-1001` with the stub raising a connection error prints the same line and exits without a traceback.
-- [ ] `npm run check` is green.
+- [x] The 429 and 402 stop messages name the provider in use; the existing retry tests are updated and pass, and a new test checks a Cerebras 402 message.
+- [x] An `APIConnectionError` during a queue run marks the claim failed with a readable error, prints the "Can't reach" line and stops the batch; a test with a stub model that raises it checks all three, and that later claims stay waiting.
+- [x] `uv run -m agent CLM-1001` with the stub raising a connection error prints the same line and exits without a traceback.
+- [x] `npm run check` is green.
 
 ### Phase 3: Ollama and Cerebras live
 

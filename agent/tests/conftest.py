@@ -12,3 +12,10 @@ __all__ = ["client", "database"]
 def backend(monkeypatch):
     """Send the agent's requests to the test backend."""
     monkeypatch.setattr(tools, "backend", lambda: TestClient(app))
+
+
+@pytest.fixture(autouse=True)
+def no_provider(monkeypatch):
+    """Ignore any provider or model chosen in .env."""
+    for name in ("MODEL_PROVIDER", "MODEL_NAME"):
+        monkeypatch.delenv(name, raising=False)

@@ -5,6 +5,7 @@ import os
 import time
 import uuid
 from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 import openai
@@ -20,21 +21,80 @@ from agent.tools import TOOLS, request
 
 load_dotenv(override=True)
 
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
 RETRY_WAITS = [30, 60, 120, 240, 480]
 UNDECIDED = "The agent finished without a decision"
 OUT_OF_CREDIT = 402
 
 
+class StopBatch(Exception):
+    """A failure the claims after this one would hit too, so the batch stops."""
+
+
+@dataclass(frozen=True)
+class Provider:
+    """Where the agent's model runs: an OpenAI-compatible API."""
+
+    label: str
+    base_url: str
+    key: str | None
+    model: str
+    reasoning_effort: str | None = None
+
+
+def provider() -> Provider:
+    """Return the provider named in MODEL_PROVIDER, or OpenRouter by default."""
+    name = os.getenv("MODEL_PROVIDER") or "openrouter"
+    match name:
+        case "openrouter":
+            return Provider(
+                "OpenRouter",
+                "https://openrouter.ai/api/v1",
+                "OPENROUTER_API_KEY",
+                "openai/gpt-6-luna",
+                "low",
+            )
+        case "ollama":
+            return Provider(
+                "Ollama",
+                os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1",
+                None,
+                "qwen3.5:4b",
+            )
+        case "cerebras":
+            return Provider(
+                "Cerebras",
+                "https://api.cerebras.ai/v1",
+                "CEREBRAS_API_KEY",
+                "gpt-oss-120b",
+                "low",
+            )
+        case "runpod":
+            if not os.getenv("MODEL_NAME"):
+                raise StopBatch(
+                    "Set MODEL_NAME to the model your RunPod endpoint serves,"
+                    " such as Qwen/Qwen3-8B."
+                )
+            endpoint = os.environ["RUNPOD_ENDPOINT_ID"]
+            return Provider(
+                "RunPod",
+                f"https://api.runpod.ai/v2/{endpoint}/openai/v1",
+                "RUNPOD_API_KEY",
+                os.environ["MODEL_NAME"],
+            )
+    raise StopBatch(
+        f'Unknown MODEL_PROVIDER "{name}": use openrouter, ollama, cerebras or runpod.'
+    )
+
+
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    """Return the provider's model, or the one named in MODEL_NAME."""
+    chosen = provider()
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
-        model=name or DEFAULT_MODEL,
-        base_url=OPENROUTER_BASE_URL,
-        api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
-        reasoning_effort=None if name else "low",
+        model=name or chosen.model,
+        base_url=chosen.base_url,
+        api_key=SecretStr(os.environ[chosen.key] if chosen.key else "ollama"),
+        reasoning_effort=None if name else chosen.reasoning_effort,
     )
 
 
@@ -90,10 +150,6 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
                 )
         messages = state["messages"]
     return messages[-1].text
-
-
-class StopBatch(Exception):
-    """A failure the claims after this one would hit too, so the batch stops."""
 
 
 def sleep(seconds: float) -> None:

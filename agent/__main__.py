@@ -2,12 +2,13 @@
 
 import sys
 
-from agent.main import StopBatch, work_claim, work_queue
+from agent.main import StopBatch, provider, work_claim, work_queue
 
 
 def main(args: list[str]) -> None:
     """Work the claim named on the command line, or every failed or waiting claim."""
     try:
+        provider()
         if args:
             print(work_claim(args[0]))
         else:

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided", "failed"]
 DecisionKind = Literal["approve", "decline", "refer"]
+DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
 
 
@@ -59,6 +60,24 @@ class ClaimSummary(BaseModel):
     failure: str | None
 
 
+class SectionTitle(BaseModel):
+    number: int
+    title: str
+
+
+class Section(SectionTitle):
+    document: DocumentName
+    text: str
+
+
+class Read(BaseModel):
+    thread_id: str
+    document: DocumentName
+    number: int
+    title: str
+    read_at: str
+
+
 class Claim(BaseModel):
     claim_id: str
     policy_id: str
@@ -81,6 +100,7 @@ class Claim(BaseModel):
     amount_paid: float
     earlier_decisions: list[EarlierDecision]
     feedback: list[Feedback]
+    reads: list[Read]
 
 
 class Trip(BaseModel):

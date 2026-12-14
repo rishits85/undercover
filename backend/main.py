@@ -16,6 +16,7 @@ from backend.models import (
     ClaimSummary,
     Decision,
     DecisionRequest,
+    DocumentName,
     EarlierDecision,
     FailRequest,
     Feedback,
@@ -25,7 +26,10 @@ from backend.models import (
     PaymentRequest,
     Policy,
     PreviousClaim,
+    Read,
     RerunRequest,
+    Section,
+    SectionTitle,
     SignOffRequest,
     StartRequest,
     Step,
@@ -126,6 +130,11 @@ def to_claim(db: sqlite3.Connection, row: sqlite3.Row) -> Claim:
         "SELECT * FROM feedback WHERE claim_id = ? ORDER BY feedback_id",
         (row["claim_id"],),
     ).fetchall()
+    reads = db.execute(
+        "SELECT reads.*, title FROM reads JOIN sections USING (document, number)"
+        " WHERE claim_id = ? ORDER BY read_at, document, number",
+        (row["claim_id"],),
+    ).fetchall()
     return Claim(
         **json.loads(row["record"])
         | {
@@ -139,6 +148,9 @@ def to_claim(db: sqlite3.Connection, row: sqlite3.Row) -> Claim:
             "earlier_decisions": earlier_decisions(
                 db, row["claim_id"], row["decision_id"]
             ),
+            "reads": [
+                Read(**{field: r[field] for field in Read.model_fields}) for r in reads
+            ],
             "feedback": [
                 Feedback(**{field: f[field] for field in Feedback.model_fields})
                 for f in feedback
@@ -213,6 +225,38 @@ def get_instructions(db: Database) -> Instructions:
     """Get the agent's instructions, followed by the policy wording."""
     wording = db.execute("SELECT policy_wording FROM settings").fetchone()[0]
     return Instructions(text=f"{INSTRUCTIONS.read_text(encoding='utf-8')}\n{wording}")
+
+
+@app.get("/api/documents/{document}/sections", operation_id="list_sections")
+def list_sections(document: DocumentName, db: Database) -> list[SectionTitle]:
+    """List the numbered sections of the policy wording or the claims manual."""
+    rows = db.execute(
+        "SELECT number, title FROM sections WHERE document = ? ORDER BY number",
+        (document,),
+    ).fetchall()
+    return [SectionTitle(**dict(row)) for row in rows]
+
+
+@app.get(
+    "/api/claims/{claim_id}/documents/{document}/sections/{number}",
+    operation_id="get_section",
+)
+def get_section(
+    claim_id: str, document: DocumentName, number: int, db: Database
+) -> Section:
+    """Read one section of the wording or the manual, for a claim."""
+    thread_id = find_claim(db, claim_id)["thread_id"]
+    row = db.execute(
+        "SELECT * FROM sections WHERE document = ? AND number = ?", (document, number)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"Section {number} of the {document} not found")
+    if thread_id is not None:
+        db.execute(
+            "INSERT OR IGNORE INTO reads VALUES (?, ?, ?, ?, ?)",
+            (claim_id, thread_id, document, number, now()),
+        )
+    return Section(**dict(row))
 
 
 @app.get("/api/handlers", operation_id="list_handlers")

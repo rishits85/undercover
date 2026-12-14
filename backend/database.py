@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -63,6 +64,21 @@ CREATE TABLE feedback (
     text TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE sections (
+    document TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (document, number)
+);
+CREATE TABLE reads (
+    claim_id TEXT NOT NULL REFERENCES claims,
+    thread_id TEXT NOT NULL,
+    document TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY (claim_id, thread_id, document, number)
+);
 CREATE TABLE steps (
     step_id INTEGER PRIMARY KEY AUTOINCREMENT,
     claim_id TEXT NOT NULL REFERENCES claims,
@@ -105,6 +121,21 @@ def load(name: str) -> Any:
     return json.loads((DATA / name).read_text(encoding="utf-8"))
 
 
+def split_sections(text: str) -> list[tuple[int, str, str]]:
+    """Split a document on its numbered headings into (number, title, text).
+
+    Whatever comes before the first heading is section 0.
+    """
+    found = list(re.finditer(r"^## (\d+)\. (.+)$", text, flags=re.MULTILINE))
+    ends = [m.start() for m in found[1:]] + [len(text)]
+    sections = [(0, "About this document", text[: found[0].start()].strip())]
+    for heading, end in zip(found, ends, strict=True):
+        sections.append(
+            (int(heading[1]), heading[2], text[heading.start() : end].strip())
+        )
+    return sections
+
+
 def seed(path: Path) -> dict[str, int]:
     """Build a fresh database at path from data/ and count what it holds."""
     company = load("company.json")
@@ -113,12 +144,21 @@ def seed(path: Path) -> dict[str, int]:
     policies = load("policies.json")
     claims = load("claims.json")
     wording = (DATA / "policy_wording.md").read_text(encoding="utf-8")
+    manual = (DATA / "claims_manual.md").read_text(encoding="utf-8")
     path.unlink(missing_ok=True)
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript(SCHEMA)
         connection.execute(
             "INSERT INTO settings VALUES (?, ?)",
             (company["payout_approval_limit"], wording),
+        )
+        connection.executemany(
+            "INSERT INTO sections VALUES (?, ?, ?, ?)",
+            [
+                (document, *section)
+                for document, text in (("wording", wording), ("manual", manual))
+                for section in split_sections(text)
+            ],
         )
         connection.executemany(
             "INSERT INTO handlers VALUES (?, ?, ?, ?)",

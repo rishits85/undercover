@@ -1,12 +1,8 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { send } from "./api";
 
 // The test stands in for the agent's runner: it starts a claim, records a
 // failure, then starts it again, as `uv run -m agent` does after a failure.
-
-async function send(request: APIRequestContext, path: string, data: object) {
-  const response = await request.post(path, { data });
-  expect(response.ok()).toBe(true);
-}
 
 const error = "429: Rate limit exceeded";
 

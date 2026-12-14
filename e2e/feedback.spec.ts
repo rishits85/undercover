@@ -1,12 +1,8 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { send } from "./api";
 
 // A handler sends a paid claim back from the page. The test stands in for the
 // agent on both runs by calling the API, as in agent.spec.ts.
-
-async function send(request: APIRequestContext, path: string, data: object) {
-  const response = await request.post(path, { data });
-  expect(response.ok()).toBe(true);
-}
 
 async function work(
   request: APIRequestContext,

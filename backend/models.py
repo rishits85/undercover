@@ -1,8 +1,9 @@
 """The shapes of the backend's requests and responses."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from fastapi import Path
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Status = Literal[
     "waiting",
@@ -17,6 +18,14 @@ RunStatus = Literal["running", "finished", "stopped"]
 DecisionKind = Literal["approve", "decline", "refer"]
 DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
+
+ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$")]
+PolicyId = Annotated[str, Path(pattern=r"^POL-\d+$")]
+CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
+RunId = Annotated[int, Path(ge=1)]
+SectionNumber = Annotated[int, Path(ge=0)]
+HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
+Dollars = Annotated[float, Field(allow_inf_nan=False)]
 
 
 class Item(BaseModel):
@@ -161,25 +170,35 @@ class Instructions(BaseModel):
     claim: str
 
 
-class StartRequest(BaseModel):
-    thread_id: str = Field(min_length=1)
+class RequestBody(BaseModel):
+    """A request body: every field is bounded and unknown fields are refused."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
-class StepRequest(BaseModel):
+class StartRequest(RequestBody):
+    thread_id: str = Field(min_length=1, max_length=100)
+
+
+class StepRequest(RequestBody):
     kind: StepKind
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=200_000)
 
 
-class DecisionRequest(BaseModel):
+class DecisionRequest(RequestBody):
     decision: DecisionKind
-    payout: float = Field(
+    payout: Dollars = Field(
         ge=0, description="In US dollars, 0 for a decline or referral"
     )
     section: str = Field(
-        min_length=1, description="The section of the policy wording relied on"
+        min_length=1,
+        max_length=200,
+        description="The section of the policy wording relied on",
     )
     reason: str = Field(
-        min_length=1, description="Two or three sentences explaining the decision"
+        min_length=1,
+        max_length=4000,
+        description="Two or three sentences explaining the decision",
     )
 
     @model_validator(mode="after")
@@ -192,31 +211,34 @@ class DecisionRequest(BaseModel):
         return self
 
 
-class PaymentRequest(BaseModel):
-    amount: float = Field(gt=0, description="The approved payout in US dollars")
+class PaymentRequest(RequestBody):
+    amount: Dollars = Field(gt=0, description="The approved payout in US dollars")
 
 
-class SignOffRequest(BaseModel):
-    handler_id: str
+class SignOffRequest(RequestBody):
+    handler_id: HandlerId
 
 
-class RerunRequest(BaseModel):
-    handler_id: str
+class RerunRequest(RequestBody):
+    handler_id: HandlerId
     feedback: str = Field(
         min_length=1,
+        max_length=4000,
         description="What the agent should know when it works the claim again",
     )
 
 
-class FailRequest(BaseModel):
-    error: str = Field(min_length=1, description="Why the agent's run failed")
+class FailRequest(RequestBody):
+    error: str = Field(
+        min_length=1, max_length=2000, description="Why the agent's run failed"
+    )
     counts: bool = Field(
         description="False when the agent tries again at once, as after rate limiting"
     )
 
 
-class TodoItem(BaseModel):
-    text: str = Field(min_length=1)
+class TodoItem(RequestBody):
+    text: str = Field(min_length=1, max_length=500)
     status: TodoStatus
 
 
@@ -230,14 +252,16 @@ class Run(BaseModel):
     todos: list[TodoItem]
 
 
-class StartRunRequest(BaseModel):
+class StartRunRequest(RequestBody):
     cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
 
 
-class TodosRequest(BaseModel):
-    todos: list[TodoItem]
+class TodosRequest(RequestBody):
+    todos: list[TodoItem] = Field(max_length=500)
 
 
-class FinishRunRequest(BaseModel):
+class FinishRunRequest(RequestBody):
     status: Literal["finished", "stopped"]
-    summary: str = Field(min_length=1, description="A short note for the handlers")
+    summary: str = Field(
+        min_length=1, max_length=4000, description="A short note for the handlers"
+    )

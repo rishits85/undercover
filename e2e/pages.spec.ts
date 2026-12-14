@@ -28,6 +28,6 @@ test("the header opens the instructions", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Running the queue" }),
   ).toBeVisible();
-  await expect(page.getByText(/How to run the queue/)).toBeVisible();
-  await expect(page.getByText(/How to work a claim/)).toBeVisible();
+  await expect(page.getByText(/What the handlers need from you/)).toBeVisible();
+  await expect(page.getByText(/What a sound decision rests on/)).toBeVisible();
 });

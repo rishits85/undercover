@@ -161,14 +161,14 @@ Show the to-do list and summary on the queue page, the new state, what the agent
 
 Update the documents and check the whole build with the real model.
 
-- [ ] `docs/SPEC.md` moves the claims manual out of "Not for now", says decisions follow the manual as well as the wording, and describes the run's to-do list and summary, a claim that fails twice being left for a handler, and what the claim page shows of the sections read
-- [ ] `docs/TECH_STACK.md` names the default model `deepseek/deepseek-v4.1-flash`, and describes the orchestrator and the claim subagent, both built on `create_agent`
-- [ ] `docs/STATUS.md` describes what is built, the commands (`uv run -m agent`, `uv run -m agent --limit 5`, `uv run -m agent CLM-1001`), and the result of the live run
-- [ ] Live: after `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --limit 5` finishes by itself with a summary, and five claims are decided
-- [ ] Live: `curl -s localhost:8000/api/claims` shows exactly the 20 other claims still `waiting`
-- [ ] Live, in the browser, during the run: the to-do list appears, items move through In progress to Done, and the summary shows at the end. A claim's page lists the wording and manual sections it read
-- [ ] Live: every approval over $1,000 is `waiting_for_sign_off` with no payment, and every other approval is paid exactly its payout
-- [ ] `npm run check` passes, and I report the results
+- [x] `docs/SPEC.md` moves the claims manual out of "Not for now", says decisions follow the manual as well as the wording, and describes the run's to-do list and summary, a claim that fails twice being left for a handler, and what the claim page shows of the sections read
+- [x] `docs/TECH_STACK.md` names the default model `deepseek/deepseek-v4.1-flash`, and describes the orchestrator and the claim subagent, both built on `create_agent`
+- [x] `docs/STATUS.md` describes what is built, the commands (`uv run -m agent`, `uv run -m agent --limit 5`, `uv run -m agent CLM-1001`), and the result of the live run
+- [x] Live: after `uv run -m backend.seed`, with `npm run dev` running, `uv run -m agent --limit 5` finishes by itself with a summary, and five claims are decided
+- [x] Live: `curl -s localhost:8000/api/claims` shows exactly the 20 other claims still `waiting`
+- [x] Live, in the browser, during the run: the to-do list appears, items move through In progress to Done, and the summary shows at the end. A claim's page lists the wording and manual sections it read
+- [x] Live: every approval over $1,000 is `waiting_for_sign_off` with no payment, and every other approval is paid exactly its payout
+- [x] `npm run check` passes, and I report the results
 
 ## Not in this plan
 

@@ -59,6 +59,8 @@ def test_tools_are_named_after_backend_operations(client):
         "get_claim",
         "get_policy",
         "get_claim_history",
+        "list_sections",
+        "get_section",
         "record_decision",
         "pay_claim",
     ]
@@ -66,9 +68,10 @@ def test_tools_are_named_after_backend_operations(client):
 
 
 def test_get_instructions(client):
-    text = client.get("/api/instructions").json()["text"]
-    assert text.startswith("# UnderCover Agent")
-    assert "## 10. How we work out your payment" in text
+    instructions = client.get("/api/instructions").json()
+    assert instructions["claim"].startswith("# UnderCover Agent")
+    assert instructions["queue"].startswith("# UnderCover Agent: running the queue")
+    assert "## 10. How we work out your payment" not in instructions["claim"]
 
 
 def test_run_approves_and_pays_within_the_limit(client):
@@ -109,7 +112,9 @@ def test_run_uses_the_instructions_from_the_backend(client):
     main.run("CLM-1003", "thread-1", stub)
     system = stub.prompts[0][0]
     assert isinstance(system, SystemMessage)
-    assert system.content == client.get("/api/instructions").json()["text"]
+    assert system.content == client.get("/api/instructions").json()["claim"]
+    assert "Policy Wording" not in system.content
+    assert "Claims Handling Manual" not in system.content
 
 
 def test_payment_over_the_limit_is_refused(client):
@@ -168,6 +173,37 @@ def test_command_line(monkeypatch, capsys):
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "openai/gpt-6-luna"
+    assert main.model().model_name == "deepseek/deepseek-v4.1-flash"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
+
+
+def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
+    stub = StubModel(
+        messages=iter(
+            [
+                call("get_claim", claim_id="CLM-1001"),
+                call("list_sections", document="manual"),
+                call("get_section", claim_id="CLM-1001", document="wording", number=3),
+                call("get_section", claim_id="CLM-1001", document="manual", number=9),
+                call(
+                    "record_decision",
+                    claim_id="CLM-1001",
+                    decision="refer",
+                    payout=0,
+                    section="Manual section 9, Repeat claims",
+                    reason="Needs a person.",
+                ),
+                AIMessage(content="CLM-1001: refer, $0.00"),
+            ]
+        )
+    )
+    main.run("CLM-1001", "thread-1", stub)
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert [(r["document"], r["number"], r["title"]) for r in claim["reads"]] == [
+        ("wording", 3, "Trip Delay"),
+        ("manual", 9, "Repeat claims"),
+    ]
+    steps = client.get("/api/claims/CLM-1001/steps").json()
+    assert 'list_sections(document="manual")' in [s["content"] for s in steps]
+    assert any(s["content"].startswith("get_section: ") for s in steps)

@@ -26,7 +26,7 @@ def test_openrouter_is_the_default(keys):
     assert settings(main.model()) == (
         "https://openrouter.ai/api/v1",
         "openrouter-key",
-        "openai/gpt-6-luna",
+        "deepseek/deepseek-v4.1-flash",
         "low",
     )
 
@@ -39,7 +39,7 @@ def test_openrouter_is_the_default(keys):
             (
                 "https://openrouter.ai/api/v1",
                 "openrouter-key",
-                "openai/gpt-6-luna",
+                "deepseek/deepseek-v4.1-flash",
                 "low",
             ),
         ),

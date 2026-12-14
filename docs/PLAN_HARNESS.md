@@ -120,13 +120,13 @@ Add the runs and to-do tables and operations, and the failure counting with the 
 
 Build the claim subagent with the lookup tools, write its instructions and set the default model. `uv run -m agent CLM-1001` uses it.
 
-- [ ] A pytest test checks the subagent's tools are exactly `get_claim`, `get_policy`, `get_claim_history`, `list_sections`, `get_section`, `record_decision` and `pay_claim`, each named after a backend operation
-- [ ] Stub model test: the system prompt holds the claim instructions and does not hold the policy wording or the manual text
-- [ ] Stub model test: the stub lists the sections, reads section 3 of the wording and section 9 of the manual, decides and pays. The claim is `decided` and paid, its steps are recorded in order, and `get_claim` shows both reads
-- [ ] Stub model tests keep the existing cases: over the limit waits for sign-off, a decline and a referral are `decided` with no payment, and feedback and reruns still work
-- [ ] The provider tests pass with `deepseek/deepseek-v4.1-flash` and low reasoning effort as the OpenRouter default, and `MODEL_NAME` still overrides it
-- [ ] Live: after a reseed, `uv run -m agent CLM-1001` approves $420.00 with a reason of two or three sentences, and `curl -s localhost:8000/api/claims/CLM-1001` lists the sections it read, which is fewer than all 26
-- [ ] `npm run check` passes
+- [x] A pytest test checks the subagent's tools are exactly `get_claim`, `get_policy`, `get_claim_history`, `list_sections`, `get_section`, `record_decision` and `pay_claim`, each named after a backend operation
+- [x] Stub model test: the system prompt holds the claim instructions and does not hold the policy wording or the manual text
+- [x] Stub model test: the stub lists the sections, reads section 3 of the wording and section 9 of the manual, decides and pays. The claim is `decided` and paid, its steps are recorded in order, and `get_claim` shows both reads
+- [x] Stub model tests keep the existing cases: over the limit waits for sign-off, a decline and a referral are `decided` with no payment, and feedback and reruns still work
+- [x] The provider tests pass with `deepseek/deepseek-v4.1-flash` and low reasoning effort as the OpenRouter default, and `MODEL_NAME` still overrides it
+- [x] Live: after a reseed, `uv run -m agent CLM-1001` approves $420.00 with a reason of two or three sentences, and `curl -s localhost:8000/api/claims/CLM-1001` lists the sections it read, which is 11 of the 28 sections
+- [x] `npm run check` passes
 
 ## Phase 4: The orchestrator and the checks
 

@@ -41,7 +41,7 @@ from backend.models import (
     TodosRequest,
 )
 
-INSTRUCTIONS = Path(__file__).parent / "instructions.md"
+HERE = Path(__file__).parent
 
 
 @asynccontextmanager
@@ -137,7 +137,7 @@ def to_claim(db: sqlite3.Connection, row: sqlite3.Row) -> Claim:
     ).fetchall()
     reads = db.execute(
         "SELECT reads.*, title FROM reads JOIN sections USING (document, number)"
-        " WHERE claim_id = ? ORDER BY read_at, document, number",
+        " WHERE claim_id = ? ORDER BY reads.rowid",
         (row["claim_id"],),
     ).fetchall()
     return Claim(
@@ -226,10 +226,12 @@ def get_claim_history(customer_id: str, db: Database) -> list[PreviousClaim]:
 
 
 @app.get("/api/instructions", operation_id="get_instructions")
-def get_instructions(db: Database) -> Instructions:
-    """Get the agent's instructions, followed by the policy wording."""
-    wording = db.execute("SELECT policy_wording FROM settings").fetchone()[0]
-    return Instructions(text=f"{INSTRUCTIONS.read_text(encoding='utf-8')}\n{wording}")
+def get_instructions() -> Instructions:
+    """Get the agent's instructions for running the queue and for working a claim."""
+    return Instructions(
+        queue=(HERE / "instructions_queue.md").read_text(encoding="utf-8"),
+        claim=(HERE / "instructions_claim.md").read_text(encoding="utf-8"),
+    )
 
 
 @app.get("/api/documents/{document}/sections", operation_id="list_sections")

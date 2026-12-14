@@ -47,7 +47,7 @@ def tool_messages(stub, name):
 
 
 def test_instructions_explain_feedback(client):
-    text = client.get("/api/instructions").json()["text"]
+    text = client.get("/api/instructions").json()["claim"]
     assert "## Feedback from a handler" in text
 
 

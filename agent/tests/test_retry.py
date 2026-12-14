@@ -1,6 +1,3 @@
-import sqlite3
-from contextlib import closing
-
 import httpx2
 import openai
 import pytest
@@ -9,6 +6,7 @@ from langchain_core.messages import AIMessage
 from agent import __main__ as cli
 from agent import main
 from agent.tests.test_agent import StubModel, call
+from agent.tests.test_queue import drive
 
 
 class FlakyModel(StubModel):
@@ -61,21 +59,6 @@ def waits(monkeypatch):
     return waited
 
 
-@pytest.fixture
-def only(database):
-    """Leave only the named claims to work; every other claim is decided."""
-
-    def leave(*claim_ids):
-        marks = ", ".join("?" for _ in claim_ids)
-        with closing(sqlite3.connect(database)) as db, db:
-            db.execute(
-                f"UPDATE claims SET status = 'decided' WHERE claim_id NOT IN ({marks})",  # noqa: S608
-                claim_ids,
-            )
-
-    return leave
-
-
 def use(monkeypatch, model):
     monkeypatch.setattr(main, "model", lambda: model)
     return model
@@ -104,8 +87,8 @@ def test_a_failed_run_is_recorded_and_the_queue_moves_on(
         monkeypatch,
         FlakyModel(messages=iter(refer("CLM-1002")), errors=[ValueError("Bad JSON")]),
     )
-    main.work_queue()
-    assert capsys.readouterr().out.splitlines() == [
+    drive("CLM-1001", "CLM-1002", finish=False)
+    assert capsys.readouterr().out.splitlines()[:3] == [
         "CLM-1001  failed: Bad JSON",
         "CLM-1002  refer  $0.00",
         "Worked 2 claims: 1 failed, 1 refer",
@@ -118,8 +101,11 @@ def test_a_failed_run_is_recorded_and_the_queue_moves_on(
 def test_a_run_without_a_decision_is_failed(monkeypatch, capsys, client, only):
     only("CLM-1001")
     use(monkeypatch, StubModel(messages=iter([AIMessage(content="Hmm.")])))
-    main.work_queue()
-    assert "CLM-1001  undecided" in capsys.readouterr().out
+    drive("CLM-1001", finish=False)
+    assert (
+        "CLM-1001  failed: The agent finished without a decision"
+        in capsys.readouterr().out
+    )
     claim = get(client, "CLM-1001")
     assert claim["status"] == "failed"
     assert claim["failure"] == "The agent finished without a decision"
@@ -136,12 +122,13 @@ def test_the_queue_works_failed_and_waiting_claims_in_order(
             messages=iter(refer("CLM-1001") + refer("CLM-1002") + refer("CLM-1003"))
         ),
     )
-    main.work_queue()
+    drive("CLM-1001", "CLM-1002", "CLM-1003")
     assert capsys.readouterr().out.splitlines() == [
         "CLM-1001  refer  $0.00",
         "CLM-1002  refer  $0.00",
         "CLM-1003  refer  $0.00",
         "Worked 3 claims: 3 refer",
+        "All done.",
     ]
     claim = get(client, "CLM-1002")
     assert claim["status"] == "decided"
@@ -158,8 +145,8 @@ def test_the_queue_leaves_other_claims_alone(monkeypatch, client, only):
     )
     worked = []
     monkeypatch.setattr(main, "work_claim", worked.append)
-    main.work_queue()
-    assert worked == ["CLM-1003"]
+    drive("CLM-1001", "CLM-1002", "CLM-1003")
+    assert worked == ["CLM-1001", "CLM-1003"]
 
 
 def test_the_command_line_retries_one_failed_claim(monkeypatch, capsys, client):
@@ -173,10 +160,11 @@ def test_the_command_line_retries_one_failed_claim(monkeypatch, capsys, client):
 def test_ctrl_c_fails_the_claim_and_stops(monkeypatch, capsys, client, only):
     only("CLM-1001", "CLM-1002")
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[KeyboardInterrupt()]))
-    cli.main([])
-    assert capsys.readouterr().out == "Stopped by the user\n"
+    with pytest.raises(KeyboardInterrupt):
+        drive("CLM-1001", "CLM-1002")
     assert get(client, "CLM-1001")["failure"] == "Stopped by the user"
     assert get(client, "CLM-1002")["status"] == "waiting"
+    assert client.get("/api/runs/latest").json()["status"] == "stopped"
 
 
 # Phase 3: waiting on 429 and stopping on 402
@@ -191,13 +179,14 @@ def test_a_rate_limit_is_waited_out(monkeypatch, capsys, client, only, waits):
             errors=[openrouter_error(429), openrouter_error(429)],
         ),
     )
-    main.work_queue()
+    drive("CLM-1001")
     assert waits == [30, 60]
     assert capsys.readouterr().out.splitlines() == [
         "CLM-1001  rate limited, retrying in 30s (retry 1 of 5)",
         "CLM-1001  rate limited, retrying in 60s (retry 2 of 5)",
         "CLM-1001  refer  $0.00",
         "Worked 1 claims: 1 refer",
+        "All done.",
     ]
     assert get(client, "CLM-1001")["status"] == "decided"
 
@@ -214,7 +203,7 @@ def test_retry_after_sets_the_wait(monkeypatch, only, waits, retry_after, wait):
             errors=[openrouter_error(429, retry_after)],
         ),
     )
-    main.work_queue()
+    drive("CLM-1001")
     assert waits == [wait]
 
 
@@ -226,10 +215,9 @@ def test_a_rate_limit_that_lasts_stops_the_batch(
         monkeypatch,
         FlakyModel(messages=iter([]), errors=[openrouter_error(429)] * 6),
     )
-    main.work_queue()
+    drive("CLM-1001", "CLM-1002")
     assert waits == [30, 60, 120, 240, 480]
-    assert capsys.readouterr().out.splitlines()[-3:] == [
-        "CLM-1001  failed",
+    assert capsys.readouterr().out.splitlines()[-2:] == [
         "Rate limited by OpenRouter: stopped at CLM-1001."
         " Run again later to pick up from there.",
         "Worked 1 claims: 1 failed",
@@ -238,20 +226,29 @@ def test_a_rate_limit_that_lasts_stops_the_batch(
     assert claim["status"] == "failed"
     assert claim["failure"] == "429: Provider says no"
     assert get(client, "CLM-1002")["status"] == "waiting"
+    stopped = client.get("/api/runs/latest").json()
+    assert stopped["status"] == "stopped"
+    assert not any(
+        c["status"] == "in_progress" for c in client.get("/api/claims").json()
+    )
 
 
 def test_out_of_credit_stops_at_once(monkeypatch, capsys, client, only, waits):
     only("CLM-1001", "CLM-1002")
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[openrouter_error(402)]))
-    main.work_queue()
+    drive("CLM-1001", "CLM-1002")
     assert waits == []
     assert capsys.readouterr().out.splitlines() == [
-        "CLM-1001  failed",
         "Out of OpenRouter credit: stopped at CLM-1001. Top up, then run again.",
         "Worked 1 claims: 1 failed",
     ]
     assert get(client, "CLM-1001")["failure"] == "402: Provider says no"
     assert get(client, "CLM-1002")["status"] == "waiting"
+    stopped = client.get("/api/runs/latest").json()
+    assert stopped["status"] == "stopped"
+    assert not any(
+        c["status"] == "in_progress" for c in client.get("/api/claims").json()
+    )
 
 
 def test_out_of_credit_on_the_command_line(monkeypatch, capsys, only):
@@ -268,7 +265,7 @@ def test_other_provider_errors_fail_the_claim_and_move_on(
 ):
     only("CLM-1001")
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[openrouter_error(500)]))
-    main.work_queue()
+    drive("CLM-1001")
     assert "CLM-1001  failed: 500: Provider says no" in capsys.readouterr().out
     assert get(client, "CLM-1001")["status"] == "failed"
 
@@ -290,7 +287,7 @@ def test_each_retry_is_a_new_run(monkeypatch, only, waits):
         return real_run(claim_id, thread_id)
 
     monkeypatch.setattr(main, "run", run)
-    main.work_queue()
+    drive("CLM-1001")
     assert len(threads) == 3
     assert len(set(threads)) == 3
 
@@ -330,9 +327,8 @@ def test_an_unreachable_provider_stops_the_batch(monkeypatch, capsys, client, on
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     only("CLM-1001", "CLM-1002")
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[connection_error()]))
-    main.work_queue()
+    drive("CLM-1001", "CLM-1002")
     assert capsys.readouterr().out.splitlines() == [
-        "CLM-1001  failed",
         UNREACHABLE,
         "Worked 1 claims: 1 failed",
     ]
@@ -340,6 +336,11 @@ def test_an_unreachable_provider_stops_the_batch(monkeypatch, capsys, client, on
     assert claim["status"] == "failed"
     assert claim["failure"] == "Connection error."
     assert get(client, "CLM-1002")["status"] == "waiting"
+    stopped = client.get("/api/runs/latest").json()
+    assert stopped["status"] == "stopped"
+    assert not any(
+        c["status"] == "in_progress" for c in client.get("/api/claims").json()
+    )
 
 
 def test_an_unreachable_provider_on_the_command_line(monkeypatch, capsys, only):
@@ -349,3 +350,15 @@ def test_an_unreachable_provider_on_the_command_line(monkeypatch, capsys, only):
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[connection_error()]))
     cli.main(["CLM-1001"])
     assert capsys.readouterr().out == UNREACHABLE + "\n"
+
+
+def test_an_error_in_the_orchestrator_itself_stops_the_run(capsys, client, only):
+    only("CLM-1001")
+    drive(llm=FlakyModel(messages=iter([]), errors=[ValueError("Bad JSON")]))
+    assert capsys.readouterr().out.splitlines() == [
+        "The run stopped: Bad JSON",
+        "Worked 0 claims: none to work",
+    ]
+    run = client.get("/api/runs/latest").json()
+    assert (run["status"], run["summary"]) == ("stopped", "The run stopped: Bad JSON")
+    assert get(client, "CLM-1001")["status"] == "waiting"

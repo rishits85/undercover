@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
@@ -22,7 +24,8 @@ class StubModel(GenericFakeChatModel):
 
 def call(name, text="", **args):
     return AIMessage(
-        content=text, tool_calls=[{"name": name, "args": args, "id": f"call-{name}"}]
+        content=text,
+        tool_calls=[{"name": name, "args": args, "id": f"call-{uuid.uuid4()}"}],
     )
 
 

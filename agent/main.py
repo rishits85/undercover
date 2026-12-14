@@ -4,7 +4,6 @@ import json
 import os
 import time
 import uuid
-from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -231,33 +230,3 @@ def work_claim(claim_id: str) -> str:
                 f"Can't reach {chosen.label} at {chosen.base_url}:"
                 f" stopped at {claim_id}. Is it running?"
             ) from error
-
-
-def work_queue() -> None:
-    """Work every failed or waiting claim in queue order, printing each decision."""
-    outcomes: Counter[str] = Counter()
-    for claim in call_backend("GET", "/api/claims"):
-        if claim["status"] not in ("failed", "waiting"):
-            continue
-        claim_id = claim["claim_id"]
-        try:
-            work_claim(claim_id)
-        except StopBatch as stop:
-            print(f"{claim_id}  failed", flush=True)
-            outcomes["failed"] += 1
-            print(stop, flush=True)
-            break
-        except Exception as error:  # one failed claim shouldn't stop the queue
-            print(f"{claim_id}  failed: {describe(error)}", flush=True)
-            outcomes["failed"] += 1
-            continue
-        decision = call_backend("GET", f"/api/claims/{claim_id}")["decision"]
-        if decision is None:
-            print(f"{claim_id}  undecided", flush=True)
-            outcomes["undecided"] += 1
-        else:
-            outcome = decision["decision"]
-            print(f"{claim_id}  {outcome}  ${decision['payout']:,.2f}", flush=True)
-            outcomes[outcome] += 1
-    counts = ", ".join(f"{outcomes[name]} {name}" for name in sorted(outcomes))
-    print(f"Worked {outcomes.total()} claims: {counts or 'none to work'}")

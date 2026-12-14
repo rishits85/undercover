@@ -35,9 +35,9 @@ These are the places where the brief leaves a choice. Tell me if you want any of
 
 Two agents, one module each, sharing the model and the backend helpers in `agent/`.
 
-**The claim subagent** (`agent/claim.py`) has these tools: `get_claim`, `get_policy`, `get_claim_history`, `list_sections`, `get_section`, `record_decision`, `pay_claim`. Its instructions no longer include the wording. They tell it to read the claim, list the sections of both documents, read the ones it needs (the benefit's section, the general exclusions, section 10 on the payout, and the manual's sections on documents, interpretation and repeat claims), then decide and pay as before. The feedback rules stay. Its last message is one line: the decision and payout, or what went wrong.
+**The claim subagent** (`agent/main.py`) has these tools: `get_claim`, `get_policy`, `get_claim_history`, `list_sections`, `get_section`, `record_decision`, `pay_claim`. Its instructions no longer include the wording. They tell it to read the claim, list the sections of both documents, read the ones it needs (the benefit's section, the general exclusions, section 10 on the payout, and the manual's sections on documents, interpretation and repeat claims), then decide and pay as before. The feedback rules stay. Its last message is one line: the decision and payout, or what went wrong.
 
-**The orchestrator** (`agent/queue.py`) has these tools:
+**The orchestrator** (`agent/orchestrator.py`) has these tools:
 
 | Tool | What it does |
 | --- | --- |
@@ -132,17 +132,17 @@ Build the claim subagent with the lookup tools, write its instructions and set t
 
 Build `run_queue`, its four tools, the cap, the checks and `uv run -m agent --limit N`. Replace `work_queue` and its tests.
 
-- [ ] Stub model test, a whole run: three waiting claims, a stub orchestrator that writes a to-do list, works each claim with a stub subagent, updates the list and finishes. The three claims are decided, the stored list shows every item `done`, and the run holds the summary
-- [ ] Stub model test, the cap: a run capped at 2 on three waiting claims. A third `work_claim` returns the cap message and starts nothing, the third claim is still `waiting`, and the run finishes cleanly
-- [ ] Stub model test, one failure doesn't stop the run: the subagent raises on the first claim. The orchestrator gets a "failed" line and works the second claim, and the first is `failed`, not `in_progress`
-- [ ] Stub model test, retry: the first claim fails once and is then worked again by the orchestrator and decided. It is `decided`, with two runs of steps on the claim page and one decision
-- [ ] Stub model test, failed twice: a claim whose subagent fails both times is `needs_handler`, its to-do item is `left_for_handler`, and the run still finishes
-- [ ] Stub model test, the missed-claim check: the stub calls `finish_run` with a waiting claim inside the cap, and the tool refuses with the claim id. After the stub works it, `finish_run` succeeds. A retry owed on a failed claim is refused the same way
-- [ ] Stub model test, no double payment: the subagent decides an approval and fails before paying. The claim is settled by the runner with one payment, and a retry returns 409 on starting and records no second decision
-- [ ] Stub model test, a leftover: a claim `in_progress` before the run starts is failed with "The run was interrupted" and then worked
-- [ ] Stub model tests for the stops: a 402, a lasting 429 and an unreachable provider each finish the run as `stopped` with the provider's message, and leave no claim `in_progress`
-- [ ] CLI test: `uv run -m agent --limit 5` runs five claims at most, `uv run -m agent` has no cap, and `uv run -m agent CLM-1001` runs the subagent alone
-- [ ] `npm run check` passes
+- [x] Stub model test, a whole run: three waiting claims, a stub orchestrator that writes a to-do list, works each claim with a stub subagent, updates the list and finishes. The three claims are decided, the stored list shows every item `done`, and the run holds the summary
+- [x] Stub model test, the cap: a run capped at 2 on three waiting claims. A third `work_claim` returns the cap message and starts nothing, the third claim is still `waiting`, and the run finishes cleanly
+- [x] Stub model test, one failure doesn't stop the run: the subagent raises on the first claim. The orchestrator gets a "failed" line and works the second claim, and the first is `failed`, not `in_progress`
+- [x] Stub model test, retry: the first claim fails once and is then worked again by the orchestrator and decided. It is `decided`, with two runs of steps on the claim page and one decision
+- [x] Stub model test, failed twice: a claim whose subagent fails both times is `needs_handler`, its to-do item is `left_for_handler`, and the run still finishes
+- [x] Stub model test, the missed-claim check: the stub calls `finish_run` with a waiting claim inside the cap, and the tool refuses with the claim id. After the stub works it, `finish_run` succeeds. A retry owed on a failed claim is refused the same way
+- [x] Stub model test, no double payment: the subagent decides an approval and fails before paying. The claim is settled by the runner with one payment, and a retry returns 409 on starting and records no second decision
+- [x] Stub model test, a leftover: a claim `in_progress` before the run starts is failed with "The run was interrupted" and then worked
+- [x] Stub model tests for the stops: a 402, a lasting 429 and an unreachable provider each finish the run as `stopped` with the provider's message, and leave no claim `in_progress`
+- [x] CLI test: `uv run -m agent --limit 5` runs five claims at most, `uv run -m agent` has no cap, and `uv run -m agent CLM-1001` runs the subagent alone
+- [x] `npm run check` passes
 
 ## Phase 5: The dashboard
 

@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 from agent import main
 from agent.tests.test_agent import StubModel, call
+from agent.tests.test_queue import drive
 
 FEEDBACK = "I called the airline: the delay was 9 hours, not 5."
 
@@ -113,6 +114,6 @@ def test_the_queue_picks_up_a_claim_sent_back(monkeypatch, client, database):
         return real_run(claim_id, thread_id, work(claim_id, "refer", 0))
 
     monkeypatch.setattr(main, "run", run)
-    main.work_queue()
+    drive("CLM-1001")
     assert worked == ["CLM-1001"]
     assert client.get("/api/claims/CLM-1001").json()["status"] == "decided"

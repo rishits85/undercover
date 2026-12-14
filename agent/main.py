@@ -173,11 +173,20 @@ def attempt(claim_id: str) -> str:
     except BaseException as error:
         if call_backend("GET", f"/api/claims/{claim_id}")["status"] == "in_progress":
             call_backend(
-                "POST", f"/api/claims/{claim_id}/failure", {"error": describe(error)}
+                "POST",
+                f"/api/claims/{claim_id}/failure",
+                {
+                    "error": describe(error),
+                    "counts": not isinstance(error, openai.RateLimitError),
+                },
             )
         raise
     if call_backend("GET", f"/api/claims/{claim_id}")["status"] == "in_progress":
-        call_backend("POST", f"/api/claims/{claim_id}/failure", {"error": UNDECIDED})
+        call_backend(
+            "POST",
+            f"/api/claims/{claim_id}/failure",
+            {"error": UNDECIDED, "counts": True},
+        )
     return reply
 
 

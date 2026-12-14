@@ -87,7 +87,10 @@ def get(client, claim_id):
 
 def fail(client, claim_id):
     client.post(f"/api/claims/{claim_id}/start", json={"thread_id": "old"})
-    client.post(f"/api/claims/{claim_id}/failure", json={"error": "Earlier failure"})
+    client.post(
+        f"/api/claims/{claim_id}/failure",
+        json={"error": "Earlier failure", "counts": True},
+    )
 
 
 # Phase 2: the queue picks up failed claims

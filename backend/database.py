@@ -38,7 +38,8 @@ CREATE TABLE claims (
     status TEXT NOT NULL,
     thread_id TEXT,
     decision_id INTEGER REFERENCES decisions,
-    failure TEXT
+    failure TEXT,
+    failures INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE decisions (
     decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +56,21 @@ CREATE TABLE payments (
     amount REAL NOT NULL,
     paid_at TEXT NOT NULL,
     signed_off_by TEXT
+);
+CREATE TABLE runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cap INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    summary TEXT
+);
+CREATE TABLE todos (
+    run_id INTEGER NOT NULL REFERENCES runs,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    status TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
 );
 CREATE TABLE feedback (
     feedback_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,7 +192,7 @@ def seed(path: Path) -> dict[str, int]:
             [(p["policy_id"], json.dumps(p)) for p in policies],
         )
         connection.executemany(
-            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL, NULL, NULL)",
+            "INSERT INTO claims VALUES (?, ?, ?, 'waiting', NULL, NULL, NULL, 0)",
             [(c["claim_id"], c["customer_id"], json.dumps(c)) for c in claims],
         )
     return {

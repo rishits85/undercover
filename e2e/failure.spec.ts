@@ -24,7 +24,7 @@ test("a failed claim shows its error and is worked again", async ({
     kind: "message",
     content: "First try.",
   });
-  await send(request, `${claim}/failure`, { error });
+  await send(request, `${claim}/failure`, { error, counts: true });
   await expect(row.getByText("Failed")).toBeVisible();
 
   await row.getByRole("link", { name: "CLM-1021" }).click();

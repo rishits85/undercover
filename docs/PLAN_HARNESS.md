@@ -68,7 +68,7 @@ New tables `runs` (id, cap, started and finished times, status `running`, `finis
 | `get_latest_run` | `GET /api/runs/latest` | The most recent run with its to-do list and summary, or 404 when there has been none |
 | `finish_run` | `POST /api/runs/{run_id}/finish` | Body `{status, summary}` |
 
-`fail_claim` gains the counting rule above, and `get_claim` and `list_claims` show `failure` as before. `needs_handler` is a new status.
+`fail_claim` gains the counting rule above, with a required `counts` field that is false for a failure the agent retries at once, such as after a 429, and `get_claim` and `list_claims` show `failure` as before. `needs_handler` is a new status.
 
 ### Instructions
 
@@ -107,14 +107,14 @@ Seed the manual, split both documents into sections, and add `list_sections`, `g
 
 Add the runs and to-do tables and operations, and the failure counting with the `needs_handler` state.
 
-- [ ] pytest: `start_run` returns a running run with its cap, and `get_latest_run` returns it with an empty list, then 404 on a fresh database
-- [ ] pytest: `save_todos` replaces the list, keeps its order, and returns 422 for a state outside `to_do`, `in_progress`, `done`, `left_for_handler`
-- [ ] pytest: `finish_run` stores the status and summary, and the latest run shows them
-- [ ] pytest: `fail_claim` once leaves the claim `failed`. Starting it again and failing it a second time makes it `needs_handler`. `start_claim` on a `needs_handler` claim returns 409
-- [ ] pytest: a decision resets the failure count, so a claim that failed once, then was decided and sent back, gets a new first failure
-- [ ] pytest: `pay_claim` twice returns 409 the second time, and `record_decision` on a decided claim returns 409
-- [ ] The OpenAPI test passes with the new operations
-- [ ] `npm run check` passes
+- [x] pytest: `start_run` returns a running run with its cap, and `get_latest_run` returns it with an empty list, then 404 on a fresh database
+- [x] pytest: `save_todos` replaces the list, keeps its order, and returns 422 for a state outside `to_do`, `in_progress`, `done`, `left_for_handler`
+- [x] pytest: `finish_run` stores the status and summary, and the latest run shows them
+- [x] pytest: `fail_claim` once leaves the claim `failed`. Starting it again and failing it a second time makes it `needs_handler`. `start_claim` on a `needs_handler` claim starts it again with its count reset, and a failure the agent retries at once (`counts` false, as after a 429) does not count
+- [x] pytest: a decision resets the failure count, so a claim that failed once, then was decided and sent back, gets a new first failure
+- [x] pytest: `pay_claim` twice returns 409 the second time, and `record_decision` on a decided claim returns 409
+- [x] The OpenAPI test passes with the new operations
+- [x] `npm run check` passes
 
 ## Phase 3: The claim subagent and the new default model
 

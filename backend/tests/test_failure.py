@@ -3,7 +3,9 @@ def start(client, claim_id, thread_id="t-1"):
 
 
 def fail(client, claim_id, error="429: Rate limit exceeded"):
-    return client.post(f"/api/claims/{claim_id}/failure", json={"error": error})
+    return client.post(
+        f"/api/claims/{claim_id}/failure", json={"error": error, "counts": True}
+    )
 
 
 def test_fail_an_in_progress_claim(client):

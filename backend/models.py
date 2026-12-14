@@ -4,7 +4,16 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided", "failed"]
+Status = Literal[
+    "waiting",
+    "in_progress",
+    "waiting_for_sign_off",
+    "decided",
+    "failed",
+    "needs_handler",
+]
+TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
+RunStatus = Literal["running", "finished", "stopped"]
 DecisionKind = Literal["approve", "decline", "refer"]
 DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
@@ -200,3 +209,34 @@ class RerunRequest(BaseModel):
 
 class FailRequest(BaseModel):
     error: str = Field(min_length=1, description="Why the agent's run failed")
+    counts: bool = Field(
+        description="False when the agent tries again at once, as after rate limiting"
+    )
+
+
+class TodoItem(BaseModel):
+    text: str = Field(min_length=1)
+    status: TodoStatus
+
+
+class Run(BaseModel):
+    run_id: int
+    cap: int
+    status: RunStatus
+    started_at: str
+    finished_at: str | None
+    summary: str | None
+    todos: list[TodoItem]
+
+
+class StartRunRequest(BaseModel):
+    cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
+
+
+class TodosRequest(BaseModel):
+    todos: list[TodoItem]
+
+
+class FinishRunRequest(BaseModel):
+    status: Literal["finished", "stopped"]
+    summary: str = Field(min_length=1, description="A short note for the handlers")

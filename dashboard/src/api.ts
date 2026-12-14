@@ -1,5 +1,11 @@
 export type Status =
-  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided" | "failed";
+  | "waiting"
+  | "in_progress"
+  | "waiting_for_sign_off"
+  | "decided"
+  | "failed"
+  | "needs_handler";
+export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind = "tool_call" | "tool_result" | "message";
 
@@ -53,6 +59,29 @@ export interface Feedback {
   created_at: string;
 }
 
+export interface Read {
+  thread_id: string;
+  document: "wording" | "manual";
+  number: number;
+  title: string;
+  read_at: string;
+}
+
+export interface Todo {
+  text: string;
+  status: TodoStatus;
+}
+
+export interface Run {
+  run_id: number;
+  cap: number;
+  status: "running" | "finished" | "stopped";
+  started_at: string;
+  finished_at: string | null;
+  summary: string | null;
+  todos: Todo[];
+}
+
 export interface Claim {
   claim_id: string;
   policy_id: string;
@@ -75,6 +104,7 @@ export interface Claim {
   amount_paid: number;
   earlier_decisions: EarlierDecision[];
   feedback: Feedback[];
+  reads: Read[];
 }
 
 export interface Policy {
@@ -163,6 +193,11 @@ export const api = {
     ),
   getInstructions: () =>
     request<{ queue: string; claim: string }>("/api/instructions"),
+  getLatestRun: () =>
+    request<Run>("/api/runs/latest").catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }),
   listHandlers: () => request<Handler[]>("/api/handlers"),
   signOff: (claimId: string, handlerId: string) =>
     post<Claim>(`${claimPath(claimId)}/sign-off`, { handler_id: handlerId }),

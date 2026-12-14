@@ -43,11 +43,29 @@ export function ClaimPage() {
           )}
           <RerunHistory claim={claim} />
           <StepList claimId={claim.claim_id} />
+          <ReadsPanel claim={claim} />
           <PolicyPanel policyId={claim.policy_id} />
           <HistoryPanel customerId={claim.customer_id} />
         </div>
       </div>
     </>
+  );
+}
+
+function ReadsPanel({ claim }: Readonly<{ claim: Claim }>) {
+  if (claim.reads.length === 0) return null;
+  return (
+    <section className="panel" aria-labelledby="reads-title">
+      <h2 id="reads-title">Read for this decision</h2>
+      <ul className="read-list">
+        {claim.reads.map((read) => (
+          <li key={`${read.thread_id}-${read.document}-${String(read.number)}`}>
+            {read.document === "wording" ? "Wording" : "Manual"} section{" "}
+            <span className="mono">{read.number}</span>, {read.title}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

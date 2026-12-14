@@ -60,6 +60,7 @@ export const claim: Claim = {
   amount_paid: 0,
   earlier_decisions: [],
   feedback: [],
+  reads: [],
 };
 
 export const summary: ClaimSummary = {

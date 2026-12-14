@@ -193,9 +193,47 @@ p {
   color: #ffffff;
 }
 
-.status-failed {
+.status-failed,
+.status-needs_handler,
+.todo-left_for_handler {
   background: var(--raspberry);
   color: #ffffff;
+}
+
+.todo-to_do {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.todo-in_progress {
+  background: var(--marigold);
+}
+
+.todo-done {
+  background: var(--sea-green);
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.todo-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.run-summary {
+  margin: 0;
+}
+
+.read-list {
+  margin: 0;
+  padding-left: 20px;
 }
 
 .failure {
@@ -508,4 +546,8 @@ p {
 
 .step details[open] summary code {
   display: none;
+}
+
+.run {
+  margin-bottom: 20px;
 }

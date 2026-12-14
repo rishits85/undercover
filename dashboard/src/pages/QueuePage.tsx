@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { api, type Status } from "../api";
 import { DecisionChip, StatusChip } from "../components/Chips";
+import { CurrentRun } from "../components/CurrentRun";
 import { Message } from "../components/Message";
 import { date, label, money, statusLabels } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
@@ -11,6 +12,7 @@ const states: Status[] = [
   "waiting_for_sign_off",
   "decided",
   "failed",
+  "needs_handler",
 ];
 
 export function QueuePage() {
@@ -35,6 +37,7 @@ export function QueuePage() {
           );
         })}
       </section>
+      <CurrentRun />
       <section className="panel table-scroll">
         <table className="table">
           <thead>

@@ -15,8 +15,10 @@ export function DecisionPanel({
       {decision && <DecisionDetails decision={decision} />}
       {!decision && claim.failure !== null && (
         <p className="failure">
-          The agent's last run failed: {claim.failure}. The next run of the
-          agent picks it up again.
+          The agent's last run failed: {claim.failure}.{" "}
+          {claim.status === "needs_handler"
+            ? "It failed twice, so the agent leaves it for a handler."
+            : "The next run of the agent picks it up again."}
         </p>
       )}
       {!decision && claim.failure === null && (

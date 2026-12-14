@@ -148,14 +148,14 @@ Build `run_queue`, its four tools, the cap, the checks and `uv run -m agent --li
 
 Show the to-do list and summary on the queue page, the new state, what the agent read on a claim, and the two sets of instructions.
 
-- [ ] vitest covers the current-run panel in each to-do state, the summary, the panel's absence when there has been no run, the refresh while the run is going (with fake timers), the reads panel, the `needs_handler` tile and label, and the two instruction sections, against a stubbed `fetch`
-- [ ] e2e: the test starts a run and saves a to-do list through the API. Without a reload, the queue page shows the items, then shows one `In progress` and one `Done` after the test updates the list, then the summary after it finishes the run
-- [ ] e2e: a claim failed twice shows "Needs a handler" on the queue and its failure on the claim page
-- [ ] e2e: a claim page lists the sections the test records as read
-- [ ] Browser, `/` after a stubbed run: the panel shows each state with its brand color, checked with `browser_evaluate`, in light and dark mode
-- [ ] Browser, `/instructions`: two sections, "Running the queue" and "Working a claim", with no text box, input or edit button
-- [ ] Browser: screenshots in light and dark mode show rounded panels with no outlines, no one-edge borders and no gradients, and `browser_console_messages` shows no errors
-- [ ] `npm run check` passes
+- [x] vitest covers the current-run panel in each to-do state, the summary, the panel's absence when there has been no run, the refresh while the run is going (with fake timers), the reads panel, the `needs_handler` tile and label, and the two instruction sections, against a stubbed `fetch`
+- [x] e2e: the test starts a run and saves a to-do list through the API. Without a reload, the queue page shows the items, then shows one `In progress` and one `Done` after the test updates the list, then the summary after it finishes the run
+- [x] e2e: a claim failed twice shows "Needs a handler" on the queue and its failure on the claim page
+- [x] e2e: a claim page lists the sections the test records as read
+- [x] Browser, `/` after a stubbed run: the panel shows each state with its brand color, checked with `browser_evaluate`, in light and dark mode
+- [x] Browser, `/instructions`: two sections, "Running the queue" and "Working a claim", with no text box, input or edit button
+- [x] Browser: screenshots in light and dark mode show rounded panels with no outlines, no one-edge borders and no gradients, and `browser_console_messages` shows no errors
+- [x] `npm run check` passes
 
 ## Phase 6: The documents and a live run
 

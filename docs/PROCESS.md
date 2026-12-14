@@ -29,6 +29,18 @@ When asked to implement the plan, as in "Please implement the plan for the pilot
 
 When the last phase is done, run `npm run check` and report the results.
 
+## Reviewing and fixing
+
+The code is production grade, or on its way there. When a human review such as `docs/human_review.md` raises issues, for each one:
+
+1. Verify it first. Reproduce it with a command, a test or a read of the code, and write down the evidence. If the issue is not real, say so and change nothing.
+2. Search the whole repo for the same pattern, not only the place the reviewer named, and list every instance.
+3. Plan the fixes in `docs/PLAN_<NAME>.md` in phases with checkable criteria, and wait for the student's review.
+4. Fix every instance, with tests that fail before and pass after.
+5. Report what you verified, what you found, what you changed and what you left alone and why.
+
+Before you hand over any change, check it against `docs/CODE_STANDARDS.md`: security, layering, coupling, constants, naming, and harness kept apart from business logic.
+
 ## Rules
 
 - Add tests with each change. Tests never call a model; use a stub model.

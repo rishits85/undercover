@@ -2,7 +2,7 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
 from agent import __main__ as cli
-from agent import main, orchestrator
+from agent import api, harness, provider
 from agent.tests.test_agent import StubModel, call
 
 
@@ -24,15 +24,14 @@ def orchestrate(*ids, finish=True, summary="All done."):
 
 def drive(*ids, cap=0, llm=None, **options):
     """Run the queue with a stub orchestrator that works the given claims."""
-    orchestrator.run_queue(cap, llm or orchestrate(*ids, **options))
+    harness.run_orchestrator(cap, llm or orchestrate(*ids, **options))
 
 
 def decide(claim_id, decision, payout, *extra):
     return [
-        call("get_claim", claim_id=claim_id),
+        call("get_claim"),
         call(
             "record_decision",
-            claim_id=claim_id,
             decision=decision,
             payout=payout,
             section="Wording section 3, Trip Delay",
@@ -45,7 +44,7 @@ def decide(claim_id, decision, payout, *extra):
 
 def subagent(monkeypatch, *messages):
     stub = StubModel(messages=iter(messages))
-    monkeypatch.setattr(main, "model", lambda: stub)
+    monkeypatch.setattr(provider, "model", lambda: stub)
 
 
 def get(client, claim_id):
@@ -58,7 +57,7 @@ def latest(client):
 
 def break_run(monkeypatch, client, *claim_ids, after=None):
     """Make the claim agent fail on the named claims, after starting them."""
-    real_run = main.run
+    real_run = harness.run_claim_agent
     failures = []
 
     def run(claim_id, thread_id, llm=None):
@@ -68,15 +67,15 @@ def break_run(monkeypatch, client, *claim_ids, after=None):
         if after:
             after(claim_id)
         failures.append(claim_id)
-        raise main.BackendError("503: The model is unavailable")
+        raise api.BackendError(503, "The model is unavailable")
 
-    monkeypatch.setattr(main, "run", run)
+    monkeypatch.setattr(harness, "run_claim_agent", run)
     return failures
 
 
 def test_a_whole_run(monkeypatch, capsys, client, only):
     only("CLM-1001", "CLM-1002", "CLM-1003")
-    pay = call("pay_claim", claim_id="CLM-1001", amount=420.0)
+    pay = call("pay_claim", amount=420.0)
     subagent(
         monkeypatch,
         *decide("CLM-1001", "approve", 420.0, pay),
@@ -147,17 +146,17 @@ def test_one_failed_claim_does_not_stop_the_run(monkeypatch, capsys, client, onl
 
 def test_a_failed_claim_is_tried_again_and_decided_once(monkeypatch, client, only):
     only("CLM-1001")
-    real_run = main.run
+    real_run = harness.run_claim_agent
     attempts = []
 
     def run(claim_id, thread_id, llm=None):
         attempts.append(thread_id)
         if len(attempts) == 1:
             client.post(f"/api/claims/{claim_id}/start", json={"thread_id": thread_id})
-            raise main.BackendError("503: The model is unavailable")
+            raise api.BackendError(503, "The model is unavailable")
         return real_run(claim_id, thread_id, llm)
 
-    monkeypatch.setattr(main, "run", run)
+    monkeypatch.setattr(harness, "run_claim_agent", run)
     subagent(monkeypatch, *decide("CLM-1001", "refer", 0))
     drive("CLM-1001", "CLM-1001")
     claim = get(client, "CLM-1001")
@@ -250,7 +249,7 @@ def test_a_claim_that_cannot_be_found_is_reported(client, only):
     llm = orchestrate("CLM-9999")
     drive(llm=llm)
     replies = [m.text for m in llm.prompts[-1] if isinstance(m, ToolMessage)]
-    assert replies[-2].startswith("CLM-9999 can't be worked: 404")
+    assert replies[-2] == "Refused with status 404: Claim CLM-9999 not found"
     assert replies[-1].startswith("Not finished")
     assert get(client, "CLM-1001")["status"] == "waiting"
 
@@ -268,13 +267,13 @@ def test_the_orchestrator_lists_the_queue_and_saves_todos(client, only):
 @pytest.mark.parametrize(("args", "cap"), [([], 0), (["--limit", "5"], 5)])
 def test_the_command_line_runs_the_queue(monkeypatch, args, cap):
     runs = []
-    monkeypatch.setattr(cli, "run_queue", runs.append)
+    monkeypatch.setattr(harness, "run_orchestrator", runs.append)
     cli.main(args)
     assert runs == [cap]
 
 
 def test_the_command_line_works_one_claim_without_the_orchestrator(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "run_queue", lambda cap: pytest.fail("no run"))
-    monkeypatch.setattr(cli, "work_claim", lambda claim_id: f"{claim_id}: refer")
+    monkeypatch.setattr(harness, "run_orchestrator", lambda cap: pytest.fail("no run"))
+    monkeypatch.setattr(harness, "run_claim", lambda claim_id: f"{claim_id}: refer")
     cli.main(["CLM-1001"])
     assert capsys.readouterr().out == "CLM-1001: refer\n"

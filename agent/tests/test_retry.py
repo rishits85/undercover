@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from agent import __main__ as cli
-from agent import main
+from agent import harness, provider
 from agent.tests.test_agent import StubModel, call
 from agent.tests.test_queue import drive
 
@@ -41,7 +41,6 @@ def refer(claim_id):
     return [
         call(
             "record_decision",
-            claim_id=claim_id,
             decision="refer",
             payout=0,
             section="Section 5",
@@ -55,12 +54,12 @@ def refer(claim_id):
 def waits(monkeypatch):
     """Record each wait instead of waiting."""
     waited = []
-    monkeypatch.setattr(main, "sleep", waited.append)
+    monkeypatch.setattr(harness, "sleep", waited.append)
     return waited
 
 
 def use(monkeypatch, model):
-    monkeypatch.setattr(main, "model", lambda: model)
+    monkeypatch.setattr(provider, "model", lambda: model)
     return model
 
 
@@ -144,7 +143,7 @@ def test_the_queue_leaves_other_claims_alone(monkeypatch, client, only):
         json={"decision": "approve", "payout": 1350, "section": "S", "reason": "R"},
     )
     worked = []
-    monkeypatch.setattr(main, "work_claim", worked.append)
+    monkeypatch.setattr(harness, "run_claim", worked.append)
     drive("CLM-1001", "CLM-1002", "CLM-1003")
     assert worked == ["CLM-1001", "CLM-1003"]
 
@@ -279,14 +278,14 @@ def test_each_retry_is_a_new_run(monkeypatch, only, waits):
             errors=[openrouter_error(429), openrouter_error(429)],
         ),
     )
-    real_run = main.run
+    real_run = harness.run_claim_agent
     threads = []
 
     def run(claim_id, thread_id):
         threads.append(thread_id)
         return real_run(claim_id, thread_id)
 
-    monkeypatch.setattr(main, "run", run)
+    monkeypatch.setattr(harness, "run_claim_agent", run)
     drive("CLM-1001")
     assert len(threads) == 3
     assert len(set(threads)) == 3

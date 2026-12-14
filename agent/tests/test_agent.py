@@ -5,8 +5,8 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
 
 from agent import __main__ as cli
-from agent import main
-from agent.tools import TOOLS
+from agent import api, harness, provider
+from agent.tools import CLAIM_TOOLS
 
 
 class StubModel(GenericFakeChatModel):
@@ -33,12 +33,11 @@ def script(claim_id, policy_id, customer_id, decision, payout, *extra):
     return StubModel(
         messages=iter(
             [
-                call("get_claim", claim_id=claim_id),
+                call("get_claim"),
                 call("get_policy", policy_id=policy_id),
                 call("get_claim_history", customer_id=customer_id),
                 call(
                     "record_decision",
-                    claim_id=claim_id,
                     decision=decision,
                     payout=payout,
                     section="Section 3, Trip Delay",
@@ -57,7 +56,7 @@ def test_tools_are_named_after_backend_operations(client):
         for path in client.get("/openapi.json").json()["paths"].values()
         for operation in path.values()
     }
-    names = [t.name for t in TOOLS]
+    names = [t.name for t in CLAIM_TOOLS]
     assert names == [
         "get_claim",
         "get_policy",
@@ -84,9 +83,9 @@ def test_run_approves_and_pays_within_the_limit(client):
         "CUS-3001",
         "approve",
         420.0,
-        call("pay_claim", text="Paying now.", claim_id="CLM-1001", amount=420.0),
+        call("pay_claim", text="Paying now.", amount=420.0),
     )
-    assert main.run("CLM-1001", "thread-1", stub) == "Decision: approve."
+    assert harness.run_claim_agent("CLM-1001", "thread-1", stub) == "Decision: approve."
 
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
@@ -102,17 +101,17 @@ def test_run_approves_and_pays_within_the_limit(client):
         "tool_result",
         "message",
     ]
-    assert steps[0]["content"] == 'get_claim(claim_id="CLM-1001")'
-    assert steps[1]["content"].startswith('get_claim: {"claim_id":"CLM-1001"')
+    assert steps[0]["content"] == "get_claim()"
+    assert steps[1]["content"].startswith('get_claim: {"claim_id": "CLM-1001"')
     assert steps[8]["content"] == "Paying now."
-    assert steps[9]["content"] == 'pay_claim(claim_id="CLM-1001", amount=420.0)'
+    assert steps[9]["content"] == "pay_claim(amount=420.0)"
     assert steps[-1]["content"] == "Decision: approve."
     assert {s["thread_id"] for s in steps} == {"thread-1"}
 
 
 def test_run_uses_the_instructions_from_the_backend(client):
     stub = script("CLM-1003", "POL-2003", "CUS-3003", "refer", 0)
-    main.run("CLM-1003", "thread-1", stub)
+    harness.run_claim_agent("CLM-1003", "thread-1", stub)
     system = stub.prompts[0][0]
     assert isinstance(system, SystemMessage)
     assert system.content == client.get("/api/instructions").json()["claim"]
@@ -127,9 +126,9 @@ def test_payment_over_the_limit_is_refused(client):
         "CUS-3002",
         "approve",
         1350.0,
-        call("pay_claim", claim_id="CLM-1002", amount=1350.0),
+        call("pay_claim", amount=1350.0),
     )
-    main.run("CLM-1002", "thread-2", stub)
+    harness.run_claim_agent("CLM-1002", "thread-2", stub)
 
     refusal = stub.prompts[-1][-1]
     assert isinstance(refusal, ToolMessage)
@@ -143,7 +142,7 @@ def test_payment_over_the_limit_is_refused(client):
 
 @pytest.mark.parametrize("decision", ["decline", "refer"])
 def test_run_declines_and_refers(client, decision):
-    main.run(
+    harness.run_claim_agent(
         "CLM-1003", "thread-3", script("CLM-1003", "POL-2003", "CUS-3003", decision, 0)
     )
     claim = client.get("/api/claims/CLM-1003").json()
@@ -153,18 +152,18 @@ def test_run_declines_and_refers(client, decision):
 
 
 def test_run_needs_a_waiting_claim():
-    main.run(
+    harness.run_claim_agent(
         "CLM-1003", "thread-3", script("CLM-1003", "POL-2003", "CUS-3003", "refer", 0)
     )
-    with pytest.raises(main.BackendError, match="409: Claim CLM-1003 is not waiting"):
-        main.run("CLM-1003", "thread-4", StubModel(messages=iter([])))
+    with pytest.raises(api.BackendError, match="409: Claim CLM-1003 is not waiting"):
+        harness.run_claim_agent("CLM-1003", "thread-4", StubModel(messages=iter([])))
 
 
 def test_command_line(monkeypatch, capsys):
     runs = []
     monkeypatch.setattr(
-        main,
-        "run",
+        harness,
+        "run_claim_agent",
         lambda claim_id, thread_id: runs.append((claim_id, thread_id)) or "Done.",
     )
     cli.main(["CLM-1001"])
@@ -176,22 +175,21 @@ def test_command_line(monkeypatch, capsys):
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "deepseek/deepseek-v4.1-flash"
+    assert provider.model().model_name == "deepseek/deepseek-v4.1-flash"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    assert main.model().model_name == "openrouter/free"
+    assert provider.model().model_name == "openrouter/free"
 
 
 def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
     stub = StubModel(
         messages=iter(
             [
-                call("get_claim", claim_id="CLM-1001"),
+                call("get_claim"),
                 call("list_sections", document="manual"),
-                call("get_section", claim_id="CLM-1001", document="wording", number=3),
-                call("get_section", claim_id="CLM-1001", document="manual", number=9),
+                call("get_section", document="wording", number=3),
+                call("get_section", document="manual", number=9),
                 call(
                     "record_decision",
-                    claim_id="CLM-1001",
                     decision="refer",
                     payout=0,
                     section="Manual section 9, Repeat claims",
@@ -201,7 +199,7 @@ def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
             ]
         )
     )
-    main.run("CLM-1001", "thread-1", stub)
+    harness.run_claim_agent("CLM-1001", "thread-1", stub)
     claim = client.get("/api/claims/CLM-1001").json()
     assert [(r["document"], r["number"], r["title"]) for r in claim["reads"]] == [
         ("wording", 3, "Trip Delay"),

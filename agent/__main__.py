@@ -8,8 +8,7 @@ uv run -m agent CLM-1001        works one claim
 import argparse
 import sys
 
-from agent.main import StopBatch, provider, work_claim
-from agent.orchestrator import run_queue
+from agent import harness, provider
 
 
 def main(args: list[str]) -> None:
@@ -19,12 +18,12 @@ def main(args: list[str]) -> None:
     parser.add_argument("--limit", type=int, default=0)
     options = parser.parse_args(args)
     try:
-        provider()
+        provider.provider()
         if options.claim_id:
-            print(work_claim(options.claim_id))
+            print(harness.run_claim(options.claim_id))
         else:
-            run_queue(options.limit)
-    except StopBatch as stop:
+            harness.run_orchestrator(options.limit)
+    except (harness.StopRun, provider.ProviderError) as stop:
         print(stop)
     except KeyboardInterrupt:
         print("Stopped by the user")

@@ -1,7 +1,7 @@
 import pytest
 
 from agent import __main__ as cli
-from agent import main
+from agent import provider
 
 
 def settings(llm):
@@ -23,7 +23,7 @@ def keys(monkeypatch):
 
 
 def test_openrouter_is_the_default(keys):
-    assert settings(main.model()) == (
+    assert settings(provider.model()) == (
         "https://openrouter.ai/api/v1",
         "openrouter-key",
         "deepseek/deepseek-v4.1-flash",
@@ -52,19 +52,19 @@ def test_openrouter_is_the_default(keys):
 )
 def test_each_provider(monkeypatch, keys, name, expected):
     monkeypatch.setenv("MODEL_PROVIDER", name)
-    assert settings(main.model()) == expected
+    assert settings(provider.model()) == expected
 
 
 def test_ollama_base_url(monkeypatch, keys):
     monkeypatch.setenv("MODEL_PROVIDER", "ollama")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://gpu-box:11434/v1")
-    assert main.model().openai_api_base == "http://gpu-box:11434/v1"
+    assert provider.model().openai_api_base == "http://gpu-box:11434/v1"
 
 
 def test_runpod_uses_the_endpoint_and_model_name(monkeypatch, keys):
     monkeypatch.setenv("MODEL_PROVIDER", "runpod")
     monkeypatch.setenv("MODEL_NAME", "Qwen/Qwen3-8B")
-    assert settings(main.model()) == (
+    assert settings(provider.model()) == (
         "https://api.runpod.ai/v2/abc123/openai/v1",
         "runpod-key",
         "Qwen/Qwen3-8B",
@@ -76,15 +76,15 @@ def test_runpod_uses_the_endpoint_and_model_name(monkeypatch, keys):
 def test_model_name_overrides_the_default(monkeypatch, keys, name):
     monkeypatch.setenv("MODEL_PROVIDER", name)
     monkeypatch.setenv("MODEL_NAME", "some/model")
-    llm = main.model()
+    llm = provider.model()
     assert llm.model_name == "some/model"
     assert llm.reasoning_effort is None
 
 
 def test_an_unknown_provider_stops(monkeypatch, capsys, keys):
     monkeypatch.setenv("MODEL_PROVIDER", "foo")
-    with pytest.raises(main.StopBatch, match='Unknown MODEL_PROVIDER "foo"'):
-        main.model()
+    with pytest.raises(provider.ProviderError, match='Unknown MODEL_PROVIDER "foo"'):
+        provider.model()
     cli.main([])
     assert capsys.readouterr().out == (
         'Unknown MODEL_PROVIDER "foo": use openrouter, ollama, cerebras or runpod.\n'
@@ -105,4 +105,4 @@ def test_a_missing_key_is_named(monkeypatch):
     monkeypatch.setenv("MODEL_PROVIDER", "cerebras")
     monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
     with pytest.raises(KeyError, match="CEREBRAS_API_KEY"):
-        main.model()
+        provider.model()

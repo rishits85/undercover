@@ -19,7 +19,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api, claims, provider
+from agent import api, claims, provider, tracing
 from agent.tools import CLAIM_TOOLS, QUEUE_TOOLS, ClaimContext, RunContext
 
 load_dotenv(override=True)
@@ -87,7 +87,10 @@ def run_claim_agent(
     agent = claim_agent(llm or provider.model(), api.get_instructions()["claim"])
     states = agent.stream(
         {"messages": [{"role": "user", "content": f"Claim {claim_id}"}]},
-        config={"configurable": {"thread_id": thread_id}},
+        config={
+            "configurable": {"thread_id": thread_id},
+            **tracing.trace_config(claim_id, thread_id),
+        },
         context=ClaimContext(claim_id),
         stream_mode="values",
     )

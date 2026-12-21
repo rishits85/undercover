@@ -19,8 +19,14 @@ def backend(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_provider(monkeypatch):
-    """Ignore any provider or model chosen in .env."""
-    for name in ("MODEL_PROVIDER", "MODEL_NAME"):
+    """Ignore the provider, model, Langfuse keys and database chosen in .env."""
+    for name in (
+        "MODEL_PROVIDER",
+        "MODEL_NAME",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "DATABASE_URL",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 

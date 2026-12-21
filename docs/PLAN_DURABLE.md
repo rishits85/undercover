@@ -254,13 +254,13 @@ Builds `backend/payout.py`, the `calculate_payout` operation, `api.calculate_pay
 
 Builds `agent/tracing.py` and passes its config to every claim agent run. In this phase that is still the `create_agent` claim agent; phase 5 moves it onto the graph.
 
-- [ ] `uv run pytest agent/tests/test_tracing.py` passes:
+- [x] `uv run pytest agent/tests/test_tracing.py` passes:
   - with no Langfuse keys, `trace_config` is empty and a stub-model claim run makes no Langfuse call
   - with keys set (fake values, the handler swapped out), the config holds the handler and the session id `"CLM-1001 <thread>"`
-- [ ] The test fixtures remove `LANGFUSE_*` and `DATABASE_URL` from the environment, as they already do for `MODEL_PROVIDER`
-- [ ] Live, on a scratch SQLite backend after a reseed: `uv run -m agent CLM-1001` works the claim. Through Langfuse's API, the session `"CLM-1001 <thread>"` has a trace with its model calls and the `calculate_payout` tool call
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] The test fixtures remove `LANGFUSE_*` and `DATABASE_URL` from the environment, as they already do for `MODEL_PROVIDER`
+- [x] Live, on a scratch SQLite backend after a reseed: `uv run -m agent CLM-1001` works the claim. Through Langfuse's API, the session `"CLM-1001 <thread>"` has a trace with its model calls and the `calculate_payout` tool call
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 3: the records on Supabase
 

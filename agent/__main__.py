@@ -8,7 +8,7 @@ uv run -m agent CLM-1001        works one claim
 import argparse
 import sys
 
-from agent import harness, provider
+from agent import harness, provider, tracing
 
 
 def main(args: list[str]) -> None:
@@ -27,6 +27,8 @@ def main(args: list[str]) -> None:
         print(stop)
     except KeyboardInterrupt:
         print("Stopped by the user")
+    finally:
+        tracing.flush_traces()
 
 
 if __name__ == "__main__":

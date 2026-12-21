@@ -169,17 +169,18 @@ How the graph runs:
 
 - `open_saver()` is a context manager. With `DATABASE_URL` it yields a `PostgresSaver` on a psycopg `ConnectionPool`: `max_size=4`, the lab's three connection settings, `search_path=undercover`, and the schema created if missing. It calls `setup()` once.
 - Otherwise it yields an `InMemorySaver`.
+- As built: the process opens its saver once (`uv run -m agent` and the service), and `checkpoints.saver()` returns it to the harness, rather than passing it through every harness function. The tests give each test a fresh in-memory saver.
 - The synchronous saver is used throughout, for Windows.
 
 `agent/harness.py` runs the graph:
 
-- **`run_claim_graph(claim_id, thread_id, saver)`** starts a claim on a new thread.
-- **`carry_on_claim(claim_id, saver)`** carries on a claim's thread from its last checkpoint.
+- **`run_claim_graph(claim_id, thread_id)`** starts a claim on a new thread.
+- **`carry_on_claim(claim_id)`** carries on a claim's thread from its last checkpoint.
   - If the thread is paused at `wait_for_sign_off` and the claim has been signed off, it resumes with `Command(resume={"handler": ...})`.
   - If the thread has no checkpoint yet, it starts it from the beginning on the same thread.
   - It never calls `start_claim`, so the attempt count and the thread stay as they were.
 - **`attempt()`** fails a claim only on an error, and only when it has no decision. Ctrl-C leaves the claim as it is.
-- **`carry_on_stopped_claims(saver)`** runs at the start of every queue run. It carries on each claim that is in progress, and each approval that has a decision but wasn't paid. Then it closes a stopped run, as in decision 5. This replaces `fail_leftover_claims` and `claims.settle`.
+- **`carry_on_stopped_claims()`** runs at the start of every queue run. It carries on each claim that is in progress, and each approval that has a decision but wasn't paid. Then it closes a stopped run, as in decision 5. This replaces `fail_leftover_claims` and `claims.settle`.
 - **`uv run -m agent CLM-1001`** carries on that claim when it has unfinished work, and otherwise works it afresh.
 
 The claim agent's instructions change in two places:
@@ -221,14 +222,15 @@ For the end-to-end tests:
 | `agent/tracing.py` (new) | Langfuse: `trace_config`, `flush_traces` | 2 |
 | `agent/graph.py` (new) | Builds the claim graph: `ClaimState`, the nodes, `after_agent`, `after_decision` and `build_claim_graph` | 5 |
 | `agent/checkpoints.py` (new) | Where progress is saved: `open_saver` | 5 |
-| `agent/harness.py` | Runs the graph and the queue agent: `run_claim_graph`, `carry_on_claim`, `carry_on_stopped_claims`, `run_claim`, `run_orchestrator`. Loses `claim_agent`, `ToolErrorMiddleware` and `fail_leftover_claims` | 2, 5 |
+| `agent/harness.py` | Runs the claim graph on one claim: `run_claim_graph`, `carry_on_claim`, `run_claim`. Loses `claim_agent`, the claim agent's `ToolErrorMiddleware` and `fail_leftover_claims` | 2, 5 |
+| `agent/orchestrator.py` (new, split from the harness) | Runs the queue agent: `carry_on_stopped_claims`, `run_orchestrator` | 5 |
 | `agent/claims.py` | UnderCover's rules for a run. `settle` gives way to `claims_to_carry_on` | 5 |
 | `agent/service.py` (new) | The agent's web service: `health`, `resume_claim` | 6 |
 | `agent/__main__.py` | The command line. Opens the saver and carries on stopped claims before a queue run | 5 |
 | `dashboard/src/components/DecisionPanel.tsx`, `api.ts` | The sign-off's handler and time | 4 |
 | `e2e/agent_stand_in.mjs` (new), `e2e/api.ts` | The stand-in for the agent service, and `agentCalls` | 4 |
 
-The `harness.py` change is a swap, not a second job: building the agent moves to `graph.py`, and the harness keeps running it. If the file still passes about 250 lines, the queue agent's code moves to `agent/queue.py`.
+The `harness.py` change is a swap, not a second job: building the agent moves to `graph.py`, and the harness keeps running it. It passed 250 lines, so the queue agent's code moved to `agent/orchestrator.py`.
 
 ## Phases
 
@@ -300,7 +302,7 @@ Until phase 5, a signed-off claim waits in progress for an agent that can pay it
 
 Builds `agent/graph.py`, `agent/checkpoints.py` and the harness changes, removes `pay_claim` from the tools, and updates both sets of instructions.
 
-- [ ] `uv run pytest agent/tests/test_graph.py` passes, on a stub model and an in-memory saver:
+- [x] `uv run pytest agent/tests/test_graph.py` passes, on a stub model and an in-memory saver:
   - **Under the limit:** approve, then `pay` pays once and the claim is decided. A decline and a referral pay nothing.
   - **The pause:** an approval over the limit stops at `wait_for_sign_off`. `get_state(...).next` is `("wait_for_sign_off",)`, the claim is waiting for sign-off, and nothing is paid.
   - **The sign-off:** after a sign-off, `carry_on_claim` resumes the thread and pays once, with the handler and the time. Running `carry_on_claim` again pays nothing more.
@@ -309,12 +311,12 @@ Builds `agent/graph.py`, `agent/checkpoints.py` and the harness changes, removes
   - **The model-call limit:** a stub that never stops calling tools ends after 30 model calls and fails the claim.
   - **Refusals:** a backend refusal reaches the model as a tool result.
   - **Steps:** every message, tool call and tool result is recorded on the claim, and so are the wait and the payment.
-- [ ] Queue tests: a run first carries on a claim left in progress and a signed-off claim, then closes the stopped run and starts its own. Carried-on claims don't count against the cap
-- [ ] `CLAIM_TOOLS` no longer has `pay_claim` and has `calculate_payout`. The instructions mention neither paying nor the $1,000 figure as the agent's job, and give goals and rules, not steps
-- [ ] Live, after `npm run seed`, with `npm run dev`'s backend: `uv run -m agent CLM-1001` approves and pays through the graph. Through the Supabase MCP server, the thread's checkpoints are in `undercover.checkpoints`
-- [ ] Live kill test: `uv run -m agent --limit 1` is killed (Ctrl-C) after the claim's first few steps show on the dashboard. The claim stays In progress. The next `uv run -m agent --limit 1` carries it on with the same `thread_id`, the attempt count unchanged and exactly one decision
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Queue tests: a run first carries on a claim left in progress and a signed-off claim, then closes the stopped run and starts its own. Carried-on claims don't count against the cap
+- [x] `CLAIM_TOOLS` no longer has `pay_claim` and has `calculate_payout`. The instructions mention neither paying nor the $1,000 figure as the agent's job, and give goals and rules, not steps
+- [x] Live, after `npm run seed`, with `npm run dev`'s backend: `uv run -m agent CLM-1001` approves and pays through the graph. Through the Supabase MCP server, the thread's checkpoints are in `undercover.checkpoints`
+- [x] Live kill test: `uv run -m agent --limit 1` is killed (Ctrl-C) after the claim's first few steps show on the dashboard. The claim stays In progress. The next `uv run -m agent --limit 1` carries it on with the same `thread_id`, the attempt count unchanged and exactly one decision
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 6: the agent service and the live run
 

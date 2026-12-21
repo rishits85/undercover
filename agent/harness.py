@@ -1,31 +1,31 @@
-"""The harness: builds and runs the two agents, and keeps a run safe in code.
+"""The harness: runs the claim graph on one claim, and keeps that work safe in code.
 
-run_claim(claim_id) works one claim with a new claim agent, records a failure
-when it doesn't decide, and waits out rate limits. run_orchestrator(cap) runs
-the orchestrator over the queue, handing each claim to run_claim.
+run_claim(claim_id) works one claim: it carries on a claim that was stopped
+partway or signed off, and otherwise starts it afresh on a new thread. It records
+a failure when the work raises or ends without a decision, and waits out rate
+limits. Ctrl-C leaves the claim where it got to, for the next run to carry on.
+The queue agent, in agent/orchestrator.py, hands each claim to run_claim.
 """
 
-import json
 import time
 import uuid
-from collections import Counter
 from typing import Any
 
 import openai
 from dotenv import load_dotenv
-from langchain.agents import create_agent
-from langchain.agents.middleware import ToolCallRequest, ToolErrorMiddleware
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
-from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.types import Command
 
-from agent import api, claims, provider, tracing
-from agent.tools import CLAIM_TOOLS, QUEUE_TOOLS, ClaimContext, RunContext
+from agent import api, checkpoints, claims, provider, tracing
+from agent.graph import MAX_MODEL_CALLS, build_claim_graph
+from agent.tools import ClaimContext
 
 load_dotenv(override=True)
 
 RETRY_WAITS = [30, 60, 120, 240, 480]
 UNDECIDED = "The agent finished without a decision"
+CALLS_USED_UP = f"The agent used its {MAX_MODEL_CALLS} model calls without deciding"
 OUT_OF_CREDIT = 402
 MAX_ERROR = 1000
 
@@ -34,73 +34,66 @@ class StopRun(Exception):
     """A failure every later claim would hit too, so the run stops."""
 
 
-def report_refusals(error: Exception, _: ToolCallRequest) -> str | None:
-    """Give the model the backend's reason when it refuses a tool's request."""
-    if isinstance(error, api.BackendError):
-        return f"Refused with status {error}"
-    return None
-
-
-def claim_agent(llm: BaseChatModel, instructions: str):
-    """Build a claim agent with an empty history, scoped to one claim."""
-    return create_agent(
-        llm,
-        tools=CLAIM_TOOLS,
-        system_prompt=instructions,
-        middleware=[ToolErrorMiddleware[Any, ClaimContext](report_refusals)],
-        context_schema=ClaimContext,
-        checkpointer=InMemorySaver(),
+def claim_graph(llm: BaseChatModel | None):
+    """Build the claim graph on this process's saver."""
+    return build_claim_graph(
+        llm or provider.model(), api.get_instructions()["claim"], checkpoints.saver()
     )
 
 
-def orchestrator_agent(llm: BaseChatModel, instructions: str):
-    """Build the orchestrator for one run of the queue."""
-    return create_agent(
-        llm,
-        tools=QUEUE_TOOLS,
-        system_prompt=instructions,
-        middleware=[ToolErrorMiddleware[Any, RunContext](report_refusals)],
-        context_schema=RunContext,
-        checkpointer=InMemorySaver(),
-    )
-
-
-def steps(message: AnyMessage) -> list[tuple[str, str]]:
-    """Turn one message from the agent's run into steps for the dashboard."""
-    if isinstance(message, ToolMessage):
-        return [("tool_result", f"{message.name}: {message.text}")]
-    found = []
-    if message.text:
-        found.append(("message", message.text))
-    if isinstance(message, AIMessage):
-        for call in message.tool_calls:
-            args = ", ".join(f"{k}={json.dumps(v)}" for k, v in call["args"].items())
-            found.append(("tool_call", f"{call['name']}({args})"))
-    return found
-
-
-def run_claim_agent(
-    claim_id: str, thread_id: str, llm: BaseChatModel | None = None
-) -> str:
-    """Work one claim with a new claim agent, recording each step; return its line."""
-    api.start_claim(claim_id, thread_id)
-    agent = claim_agent(llm or provider.model(), api.get_instructions()["claim"])
-    states = agent.stream(
-        {"messages": [{"role": "user", "content": f"Claim {claim_id}"}]},
+def invoke_claim_graph(
+    claim_id: str, thread_id: str, payload: Any, llm: BaseChatModel | None
+) -> dict[str, Any]:
+    """Run the claim graph on a thread, saving every step before the next."""
+    return claim_graph(llm).invoke(
+        payload,
         config={
             "configurable": {"thread_id": thread_id},
             **tracing.trace_config(claim_id, thread_id),
         },
         context=ClaimContext(claim_id),
-        stream_mode="values",
+        durability="sync",
     )
-    messages = next(states)["messages"]
-    for state in states:
-        for message in state["messages"][len(messages) :]:
-            for kind, content in steps(message):
-                api.record_step(claim_id, kind, content)
-        messages = state["messages"]
-    return messages[-1].text
+
+
+def first_message(claim_id: str) -> dict[str, Any]:
+    return {"messages": [HumanMessage(f"Claim {claim_id}")], "model_calls": 0}
+
+
+def reply(state: dict[str, Any]) -> str:
+    """Return the agent's last words, or a line on where the graph stopped."""
+    if state.get("__interrupt__"):
+        return "Waiting for a handler's sign-off"
+    if state.get("model_calls", 0) >= MAX_MODEL_CALLS:
+        return CALLS_USED_UP
+    texts = [m.text for m in state["messages"] if isinstance(m, AIMessage) and m.text]
+    return texts[-1] if texts else ""
+
+
+def run_claim_graph(
+    claim_id: str, thread_id: str, llm: BaseChatModel | None = None
+) -> str:
+    """Start a claim afresh on a new thread with the claim graph; return its line."""
+    api.start_claim(claim_id, thread_id)
+    return reply(invoke_claim_graph(claim_id, thread_id, first_message(claim_id), llm))
+
+
+def carry_on_claim(claim_id: str, llm: BaseChatModel | None = None) -> str:
+    """Carry on a claim's thread from its last saved step, on the same attempt."""
+    claim = api.get_claim(claim_id)
+    thread_id = claim["thread_id"]
+    snapshot = claim_graph(llm).get_state({"configurable": {"thread_id": thread_id}})
+    payload: Any = None
+    if not snapshot.values:
+        payload = first_message(claim_id)
+    elif snapshot.interrupts:
+        signed_off_by = (claim["decision"] or {}).get("signed_off_by")
+        if not signed_off_by:
+            return "Waiting for a handler's sign-off"
+        payload = Command(resume={"handler": signed_off_by})
+    elif not snapshot.next:
+        return ""
+    return reply(invoke_claim_graph(claim_id, thread_id, payload, llm))
 
 
 def sleep(seconds: float) -> None:
@@ -110,8 +103,6 @@ def sleep(seconds: float) -> None:
 
 def describe(error: BaseException) -> str:
     """Say why a run failed, in a line for the claim page."""
-    if isinstance(error, KeyboardInterrupt):
-        return "Stopped by the user"
     if isinstance(error, openai.APIStatusError):
         text = f"{error.status_code}: {error.message}"
     else:
@@ -119,22 +110,25 @@ def describe(error: BaseException) -> str:
     return text[:MAX_ERROR]
 
 
-def is_in_progress(claim_id: str) -> bool:
-    return api.get_claim(claim_id)["status"] == "in_progress"
+def work_on(claim_id: str) -> str:
+    """Carry on a claim with unfinished work, or start it afresh."""
+    if claims.is_unfinished(api.get_claim(claim_id)):
+        return carry_on_claim(claim_id)
+    return run_claim_graph(claim_id, str(uuid.uuid4()))
 
 
 def attempt(claim_id: str) -> str:
-    """Run a claim agent once, and record a failure if it doesn't decide."""
+    """Work a claim once, and record a failure if it raises or doesn't decide."""
     try:
-        reply = run_claim_agent(claim_id, str(uuid.uuid4()))
-    except BaseException as error:
-        if is_in_progress(claim_id):
+        line = work_on(claim_id)
+    except Exception as error:
+        if claims.is_undecided(api.get_claim(claim_id)):
             counts = not isinstance(error, openai.RateLimitError)
             api.fail_claim(claim_id, describe(error), counts)
         raise
-    if is_in_progress(claim_id):
-        api.fail_claim(claim_id, UNDECIDED, True)
-    return reply
+    if claims.is_undecided(api.get_claim(claim_id)):
+        api.fail_claim(claim_id, line if line == CALLS_USED_UP else UNDECIDED, True)
+    return line
 
 
 def wait_before(retry: int, error: openai.RateLimitError) -> float:
@@ -178,70 +172,3 @@ def run_claim(claim_id: str) -> str:
                 f"Can't reach {chosen.label} at {chosen.base_url}:"
                 f" stopped at {claim_id}. Is it running?"
             ) from error
-
-
-def hand_off(claim_id: str, outcomes: dict[str, str]) -> str:
-    """Work a claim for the orchestrator and report a line; only StopRun escapes."""
-    error = None
-    try:
-        run_claim(claim_id)
-    except StopRun:
-        outcomes[claim_id] = "failed"
-        raise
-    except Exception as failure:  # one bad claim mustn't stop the run
-        error = describe(failure)
-    claims.settle(claim_id)
-    outcomes[claim_id], line = claims.outcome(claim_id, error)
-    print(line, flush=True)
-    return line
-
-
-def fail_leftover_claims() -> None:
-    """Fail any claim a killed run left in progress, so it is tried again."""
-    for claim in api.list_claims():
-        if claim["status"] == "in_progress":
-            api.fail_claim(claim["claim_id"], "The run was interrupted", True)
-
-
-def stop_run(run: RunContext, reason: str) -> None:
-    """End a run that the orchestrator didn't finish, saying why."""
-    if run.summary is None:
-        api.finish_run(run.run_id, "stopped", reason)
-
-
-def run_orchestrator(cap: int, llm: BaseChatModel | None = None) -> None:
-    """Run the orchestrator once over the queue, working at most cap claims."""
-    fail_leftover_claims()
-    outcomes: dict[str, str] = {}
-    run = RunContext(
-        run_id=api.start_run(cap)["run_id"],
-        cap=cap,
-        hand_off=lambda claim_id: hand_off(claim_id, outcomes),
-    )
-    agent = orchestrator_agent(llm or provider.model(), api.get_instructions()["queue"])
-    limit = f"at most {cap} claims" if cap else "no cap on the number of claims"
-    try:
-        agent.invoke(
-            {
-                "messages": [
-                    {"role": "user", "content": f"Run the queue, with {limit}."}
-                ]
-            },
-            config={"configurable": {"thread_id": f"run-{run.run_id}"}},
-            context=run,
-        )
-        stop_run(run, "The agent ended without finishing the run")
-    except StopRun as stop:
-        stop_run(run, str(stop))
-        print(stop, flush=True)
-    except KeyboardInterrupt:
-        stop_run(run, "Stopped by the user")
-        raise
-    except Exception as error:
-        stop_run(run, f"The run stopped: {describe(error)}")
-        print(f"The run stopped: {describe(error)}", flush=True)
-    totals = Counter(outcomes.values())
-    counts = ", ".join(f"{totals[name]} {name}" for name in sorted(totals))
-    print(f"Worked {totals.total()} claims: {counts or 'none to work'}")
-    if run.summary is not None:
-        print(run.summary)

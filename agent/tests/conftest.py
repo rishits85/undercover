@@ -3,8 +3,9 @@ from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api
+from agent import api, checkpoints
 from backend.main import app
 from backend.tests.conftest import agent_calls, client, database
 
@@ -15,6 +16,14 @@ __all__ = ["agent_calls", "client", "database"]
 def backend(monkeypatch):
     """Send the agent's requests to the test backend."""
     monkeypatch.setattr(api, "client", lambda: TestClient(app))
+
+
+@pytest.fixture(autouse=True)
+def saver(monkeypatch):
+    """Give every test its own saver; a "restart" builds a new graph on it."""
+    fresh = InMemorySaver()
+    monkeypatch.setattr(checkpoints.Savers, "current", fresh)
+    return fresh
 
 
 @pytest.fixture(autouse=True)

@@ -156,12 +156,15 @@ def test_the_command_line_retries_one_failed_claim(monkeypatch, capsys, client):
     assert get(client, "CLM-1002")["status"] == "decided"
 
 
-def test_ctrl_c_fails_the_claim_and_stops(monkeypatch, capsys, client, only):
+def test_ctrl_c_leaves_the_claim_to_carry_on_and_stops(
+    monkeypatch, capsys, client, only
+):
     only("CLM-1001", "CLM-1002")
     use(monkeypatch, FlakyModel(messages=iter([]), errors=[KeyboardInterrupt()]))
     with pytest.raises(KeyboardInterrupt):
         drive("CLM-1001", "CLM-1002")
-    assert get(client, "CLM-1001")["failure"] == "Stopped by the user"
+    claim = get(client, "CLM-1001")
+    assert (claim["status"], claim["failure"]) == ("in_progress", None)
     assert get(client, "CLM-1002")["status"] == "waiting"
     assert client.get("/api/runs/latest").json()["status"] == "stopped"
 
@@ -278,14 +281,14 @@ def test_each_retry_is_a_new_run(monkeypatch, only, waits):
             errors=[openrouter_error(429), openrouter_error(429)],
         ),
     )
-    real_run = harness.run_claim_agent
+    real_run = harness.run_claim_graph
     threads = []
 
     def run(claim_id, thread_id):
         threads.append(thread_id)
         return real_run(claim_id, thread_id)
 
-    monkeypatch.setattr(harness, "run_claim_agent", run)
+    monkeypatch.setattr(harness, "run_claim_graph", run)
     drive("CLM-1001")
     assert len(threads) == 3
     assert len(set(threads)) == 3

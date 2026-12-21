@@ -5,6 +5,7 @@ from typing import Any
 from agent import api
 
 IN_QUEUE = ("waiting", "failed")
+NOT_FOUND = 404
 
 
 def claims_in_queue() -> list[dict[str, Any]]:
@@ -31,15 +32,47 @@ def unfinished(started: list[str], cap: int) -> str | None:
     return None
 
 
-def settle(claim_id: str) -> None:
-    """Pay an approval within the limit that was decided but not paid."""
-    claim = api.get_claim(claim_id)
+def is_undecided(claim: dict[str, Any]) -> bool:
+    """Say whether a claim is being worked and has no decision yet."""
+    return claim["status"] == "in_progress" and claim["decision"] is None
+
+
+def is_unfinished(claim: dict[str, Any]) -> bool:
+    """Say whether a claim was stopped partway, signed off, or approved and unpaid."""
     decision = claim["decision"]
-    if claim["status"] != "decided" or decision is None:
-        return
-    left = round(decision["payout"] - claim["amount_paid"], 2)
-    if decision["decision"] == "approve" and left > 0:
-        api.pay_claim(claim_id, left)
+    if claim["status"] == "in_progress":
+        return True
+    return (
+        claim["status"] == "decided"
+        and decision is not None
+        and decision["decision"] == "approve"
+        and claim["payment"] is None
+        and decision["payout"] > claim["amount_paid"]
+    )
+
+
+def claims_to_carry_on() -> list[str]:
+    """Return the claims a run carries on before it starts, in queue order."""
+    found = []
+    for summary in api.list_claims():
+        if summary["status"] == "in_progress" or (
+            summary["status"] == "decided" and summary["decision"] == "approve"
+        ):
+            claim = api.get_claim(summary["claim_id"])
+            if is_unfinished(claim):
+                found.append(claim["claim_id"])
+    return found
+
+
+def unfinished_run() -> int | None:
+    """Return the latest run if it never finished, as when its process was killed."""
+    try:
+        run = api.get_latest_run()
+    except api.BackendError as error:
+        if error.status == NOT_FOUND:
+            return None
+        raise
+    return run["run_id"] if run["status"] == "running" else None
 
 
 def outcome(claim_id: str, error: str | None) -> tuple[str, str]:

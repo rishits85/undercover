@@ -65,7 +65,6 @@ def test_tools_are_named_after_backend_operations(client):
         "get_section",
         "calculate_payout",
         "record_decision",
-        "pay_claim",
     ]
     assert set(names) <= operations
 
@@ -77,16 +76,9 @@ def test_get_instructions(client):
     assert "## 10. How we work out your payment" not in instructions["claim"]
 
 
-def test_run_approves_and_pays_within_the_limit(client):
-    stub = script(
-        "CLM-1001",
-        "POL-2001",
-        "CUS-3001",
-        "approve",
-        420.0,
-        call("pay_claim", text="Paying now.", amount=420.0),
-    )
-    assert harness.run_claim_agent("CLM-1001", "thread-1", stub) == "Decision: approve."
+def test_run_approves_and_the_graph_pays_within_the_limit(client):
+    stub = script("CLM-1001", "POL-2001", "CUS-3001", "approve", 420.0)
+    assert harness.run_claim_graph("CLM-1001", "thread-1", stub) == "Decision: approve."
 
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
@@ -98,15 +90,12 @@ def test_run_approves_and_pays_within_the_limit(client):
     assert [s["kind"] for s in steps] == [
         *(["tool_call", "tool_result"] * 4),
         "message",
-        "tool_call",
-        "tool_result",
         "message",
     ]
     assert steps[0]["content"] == "get_claim()"
     assert steps[1]["content"].startswith('get_claim: {"claim_id": "CLM-1001"')
-    assert steps[8]["content"] == "Paying now."
-    assert steps[9]["content"] == "pay_claim(amount=420.0)"
-    assert steps[-1]["content"] == "Decision: approve."
+    assert steps[-2]["content"] == "Decision: approve."
+    assert steps[-1]["content"] == "Paid $420.00"
     assert {s["thread_id"] for s in steps} == {"thread-1"}
 
 
@@ -139,7 +128,7 @@ def test_the_payout_tool_works_out_the_payout_for_its_own_claim(client):
             ]
         )
     )
-    harness.run_claim_agent("CLM-1001", "thread-1", stub)
+    harness.run_claim_graph("CLM-1001", "thread-1", stub)
 
     result = stub.prompts[1][-1]
     assert isinstance(result, ToolMessage)
@@ -150,7 +139,7 @@ def test_the_payout_tool_works_out_the_payout_for_its_own_claim(client):
 
 def test_run_uses_the_instructions_from_the_backend(client):
     stub = script("CLM-1003", "POL-2003", "CUS-3003", "refer", 0)
-    harness.run_claim_agent("CLM-1003", "thread-1", stub)
+    harness.run_claim_graph("CLM-1003", "thread-1", stub)
     system = stub.prompts[0][0]
     assert isinstance(system, SystemMessage)
     assert system.content == client.get("/api/instructions").json()["claim"]
@@ -158,30 +147,9 @@ def test_run_uses_the_instructions_from_the_backend(client):
     assert "Claims Handling Manual" not in system.content
 
 
-def test_payment_over_the_limit_is_refused(client):
-    stub = script(
-        "CLM-1002",
-        "POL-2002",
-        "CUS-3002",
-        "approve",
-        1350.0,
-        call("pay_claim", amount=1350.0),
-    )
-    harness.run_claim_agent("CLM-1002", "thread-2", stub)
-
-    refusal = stub.prompts[-1][-1]
-    assert isinstance(refusal, ToolMessage)
-    assert "needs a handler's sign-off" in refusal.text
-    assert refusal.text.startswith("Refused with status 403")
-
-    claim = client.get("/api/claims/CLM-1002").json()
-    assert claim["status"] == "waiting_for_sign_off"
-    assert claim["payment"] is None
-
-
 @pytest.mark.parametrize("decision", ["decline", "refer"])
 def test_run_declines_and_refers(client, decision):
-    harness.run_claim_agent(
+    harness.run_claim_graph(
         "CLM-1003", "thread-3", script("CLM-1003", "POL-2003", "CUS-3003", decision, 0)
     )
     claim = client.get("/api/claims/CLM-1003").json()
@@ -191,18 +159,18 @@ def test_run_declines_and_refers(client, decision):
 
 
 def test_run_needs_a_waiting_claim():
-    harness.run_claim_agent(
+    harness.run_claim_graph(
         "CLM-1003", "thread-3", script("CLM-1003", "POL-2003", "CUS-3003", "refer", 0)
     )
     with pytest.raises(api.BackendError, match="409: Claim CLM-1003 is not waiting"):
-        harness.run_claim_agent("CLM-1003", "thread-4", StubModel(messages=iter([])))
+        harness.run_claim_graph("CLM-1003", "thread-4", StubModel(messages=iter([])))
 
 
 def test_command_line(monkeypatch, capsys):
     runs = []
     monkeypatch.setattr(
         harness,
-        "run_claim_agent",
+        "run_claim_graph",
         lambda claim_id, thread_id: runs.append((claim_id, thread_id)) or "Done.",
     )
     cli.main(["CLM-1001"])
@@ -238,7 +206,7 @@ def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
             ]
         )
     )
-    harness.run_claim_agent("CLM-1001", "thread-1", stub)
+    harness.run_claim_graph("CLM-1001", "thread-1", stub)
     claim = client.get("/api/claims/CLM-1001").json()
     assert [(r["document"], r["number"], r["title"]) for r in claim["reads"]] == [
         ("wording", 3, "Trip Delay"),
@@ -247,3 +215,11 @@ def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
     steps = client.get("/api/claims/CLM-1001/steps").json()
     assert 'list_sections(document="manual")' in [s["content"] for s in steps]
     assert any(s["content"].startswith("get_section: ") for s in steps)
+
+
+def test_the_claim_instructions_leave_paying_to_the_system(client):
+    claim = client.get("/api/instructions").json()["claim"]
+    assert "pay_claim" not in claim
+    assert "$1,000" not in claim
+    assert "calculate_payout" in claim
+    assert "you never pay" in claim

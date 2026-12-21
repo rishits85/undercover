@@ -1,6 +1,6 @@
 """Work the queue with the UnderCover Agent.
 
-uv run -m agent                 works every waiting claim
+uv run -m agent                 carries on stopped claims, then works the queue
 uv run -m agent --limit 5       works at most five claims
 uv run -m agent CLM-1001        works one claim
 """
@@ -8,7 +8,7 @@ uv run -m agent CLM-1001        works one claim
 import argparse
 import sys
 
-from agent import harness, provider, tracing
+from agent import checkpoints, harness, orchestrator, provider, tracing
 
 
 def main(args: list[str]) -> None:
@@ -19,14 +19,15 @@ def main(args: list[str]) -> None:
     options = parser.parse_args(args)
     try:
         provider.provider()
-        if options.claim_id:
-            print(harness.run_claim(options.claim_id))
-        else:
-            harness.run_orchestrator(options.limit)
+        with checkpoints.open_saver():
+            if options.claim_id:
+                print(harness.run_claim(options.claim_id))
+            else:
+                orchestrator.run_orchestrator(options.limit)
     except (harness.StopRun, provider.ProviderError) as stop:
         print(stop)
     except KeyboardInterrupt:
-        print("Stopped by the user")
+        print("Stopped by the user. The next run carries on from where it got to.")
     finally:
         tracing.flush_traces()
 

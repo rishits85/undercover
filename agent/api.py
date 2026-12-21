@@ -100,6 +100,10 @@ def start_run(cap: int) -> dict[str, Any]:
     return call("POST", "/runs", {"cap": cap})
 
 
+def get_latest_run() -> dict[str, Any]:
+    return call("GET", "/runs/latest")
+
+
 def save_todos(run_id: int, todos: list[dict[str, str]]) -> dict[str, Any]:
     return call("PUT", f"/runs/{run_id}/todos", {"todos": todos})
 

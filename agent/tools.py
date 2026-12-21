@@ -1,9 +1,10 @@
 """Every tool the agents use, and the context each agent's tools share.
 
 The claim agent's tools act on the one claim in its ClaimContext, so it can't
-decide or pay any other. The orchestrator's tools share the run's RunContext.
-A tool that the backend refuses raises api.BackendError, which the harness
-turns into a reply the model can read.
+decide any other. It has no tool to pay: the claim graph pays an approval. The
+orchestrator's tools share the run's RunContext. A tool that the backend refuses
+raises api.BackendError, which the graph and the harness turn into a reply the
+model can read.
 """
 
 import json
@@ -158,12 +159,6 @@ def record_decision(
     return as_text(api.record_decision(claim_id, decision, payout, section, reason))
 
 
-@tool
-def pay_claim(amount: float, runtime: ToolRuntime[ClaimContext]) -> str:
-    """Pay your approved claim its payout, unless it needs a handler's sign-off."""
-    return as_text(api.pay_claim(runtime.context.claim_id, amount))
-
-
 CLAIM_TOOLS = [
     get_claim,
     get_policy,
@@ -172,7 +167,6 @@ CLAIM_TOOLS = [
     get_section,
     calculate_payout,
     record_decision,
-    pay_claim,
 ]
 
 

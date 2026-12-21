@@ -30,7 +30,7 @@ def test_a_claim_run_goes_in_the_claims_session(monkeypatch):
     assert config.get("metadata") == {"langfuse_session_id": "CLM-1001 thread-1"}
 
     stub = StubModel(messages=iter([AIMessage(content="Nothing to do.")]))
-    harness.run_claim_agent("CLM-1001", "thread-1", stub)
+    harness.run_claim_graph("CLM-1001", "thread-1", stub)
     assert recorder.metadata
     assert {m.get("langfuse_session_id") for m in recorder.metadata} == {
         "CLM-1001 thread-1"

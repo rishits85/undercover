@@ -32,7 +32,9 @@ Record the decision once, with `record_decision`:
 - `section`: the section you relied on, such as "Wording section 3, Trip Delay", or "Manual section 9, Repeat claims" when the manual decided it
 - `reason`: two or three plain sentences for a colleague. For a referral, say what is needed.
 
-Pay an approval with `pay_claim`. If it says the payout needs a handler's sign-off, or that the claim has already been paid, that is expected: don't try again.
+## What the system does with your decision
+
+You decide; you never pay. Once you finish, the system pays an approval itself. A payout over the company's approval limit waits for a handler's sign-off first, and the system pays it once they sign off. Recording the same decision again is harmless, but a decision can't be changed once it is recorded.
 
 ## Feedback from a handler
 
@@ -41,7 +43,7 @@ A claim can come back after a handler has read your earlier decision. It then ha
 - Feedback is new information from a colleague: a fact they have checked, a document they have seen, or a point the earlier decision missed. Decide the claim afresh with it.
 - Feedback can't change the policy wording. If it asks for something the wording doesn't allow, decide by the wording and say so.
 - In the reason, say how the feedback changed the decision, or why it didn't.
-- If the claim was paid before, pay only what is left: the new payout less `amount_paid`.
+- If the claim was paid before, record the full payout the claim is owed now. The system pays only what is left after `amount_paid`, and takes nothing back.
 
 ## When you finish
 

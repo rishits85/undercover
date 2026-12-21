@@ -1,8 +1,11 @@
+import sqlite3
+from contextlib import closing
+
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
 from agent import __main__ as cli
-from agent import api, harness, provider
+from agent import api, harness, orchestrator, provider
 from agent.tests.test_agent import StubModel, call
 
 
@@ -24,7 +27,7 @@ def orchestrate(*ids, finish=True, summary="All done."):
 
 def drive(*ids, cap=0, llm=None, **options):
     """Run the queue with a stub orchestrator that works the given claims."""
-    harness.run_orchestrator(cap, llm or orchestrate(*ids, **options))
+    orchestrator.run_orchestrator(cap, llm or orchestrate(*ids, **options))
 
 
 def decide(claim_id, decision, payout, *extra):
@@ -57,7 +60,7 @@ def latest(client):
 
 def break_run(monkeypatch, client, *claim_ids, after=None):
     """Make the claim agent fail on the named claims, after starting them."""
-    real_run = harness.run_claim_agent
+    real_run = harness.run_claim_graph
     failures = []
 
     def run(claim_id, thread_id, llm=None):
@@ -69,7 +72,7 @@ def break_run(monkeypatch, client, *claim_ids, after=None):
         failures.append(claim_id)
         raise api.BackendError(503, "The model is unavailable")
 
-    monkeypatch.setattr(harness, "run_claim_agent", run)
+    monkeypatch.setattr(harness, "run_claim_graph", run)
     return failures
 
 
@@ -146,7 +149,7 @@ def test_one_failed_claim_does_not_stop_the_run(monkeypatch, capsys, client, onl
 
 def test_a_failed_claim_is_tried_again_and_decided_once(monkeypatch, client, only):
     only("CLM-1001")
-    real_run = harness.run_claim_agent
+    real_run = harness.run_claim_graph
     attempts = []
 
     def run(claim_id, thread_id, llm=None):
@@ -156,7 +159,7 @@ def test_a_failed_claim_is_tried_again_and_decided_once(monkeypatch, client, onl
             raise api.BackendError(503, "The model is unavailable")
         return real_run(claim_id, thread_id, llm)
 
-    monkeypatch.setattr(harness, "run_claim_agent", run)
+    monkeypatch.setattr(harness, "run_claim_graph", run)
     subagent(monkeypatch, *decide("CLM-1001", "refer", 0))
     drive("CLM-1001", "CLM-1001")
     claim = get(client, "CLM-1001")
@@ -216,7 +219,9 @@ def test_finish_refuses_while_a_retry_is_owed(monkeypatch, client, only):
     assert latest(client)["status"] == "stopped"
 
 
-def test_a_decision_that_fails_before_payment_is_paid_once(monkeypatch, client, only):
+def test_a_decision_that_fails_before_payment_is_paid_by_the_next_run(
+    monkeypatch, client, only
+):
     only("CLM-1001")
 
     def approve(claim_id):
@@ -229,19 +234,29 @@ def test_a_decision_that_fails_before_payment_is_paid_once(monkeypatch, client, 
     llm = orchestrate("CLM-1001", "CLM-1001")
     drive(llm=llm)
     claim = get(client, "CLM-1001")
-    assert (claim["status"], claim["amount_paid"]) == ("decided", 420.0)
-    assert claim["earlier_decisions"] == []
+    assert (claim["status"], claim["amount_paid"], claim["failure"]) == (
+        "decided",
+        0.0,
+        None,
+    )
     refused = [m.text for m in llm.prompts[-1] if isinstance(m, ToolMessage)][-2]
     assert refused == "CLM-1001 can't be worked: its state is decided"
 
+    subagent(monkeypatch, *decide("CLM-1001", "approve", 420))
+    drive()
+    claim = get(client, "CLM-1001")
+    assert (claim["status"], claim["amount_paid"]) == ("decided", 420.0)
+    assert claim["earlier_decisions"] == []
 
-def test_a_claim_left_in_progress_is_failed_then_worked(monkeypatch, client, only):
+
+def test_a_claim_left_in_progress_is_carried_on_first(monkeypatch, client, only):
     only("CLM-1001")
     client.post("/api/claims/CLM-1001/start", json={"thread_id": "old"})
     subagent(monkeypatch, *decide("CLM-1001", "refer", 0))
-    drive("CLM-1001")
+    drive()
     claim = get(client, "CLM-1001")
     assert (claim["status"], claim["failure"]) == ("decided", None)
+    assert claim["thread_id"] == "old"
 
 
 def test_a_claim_that_cannot_be_found_is_reported(client, only):
@@ -267,13 +282,71 @@ def test_the_orchestrator_lists_the_queue_and_saves_todos(client, only):
 @pytest.mark.parametrize(("args", "cap"), [([], 0), (["--limit", "5"], 5)])
 def test_the_command_line_runs_the_queue(monkeypatch, args, cap):
     runs = []
-    monkeypatch.setattr(harness, "run_orchestrator", runs.append)
+    monkeypatch.setattr(orchestrator, "run_orchestrator", runs.append)
     cli.main(args)
     assert runs == [cap]
 
 
 def test_the_command_line_works_one_claim_without_the_orchestrator(monkeypatch, capsys):
-    monkeypatch.setattr(harness, "run_orchestrator", lambda cap: pytest.fail("no run"))
+    monkeypatch.setattr(
+        orchestrator, "run_orchestrator", lambda cap: pytest.fail("no run")
+    )
     monkeypatch.setattr(harness, "run_claim", lambda claim_id: f"{claim_id}: refer")
     cli.main(["CLM-1001"])
     assert capsys.readouterr().out == "CLM-1001: refer\n"
+
+
+def run_row(database, run_id):
+    with closing(sqlite3.connect(database)) as db:
+        return db.execute(
+            "SELECT status, summary FROM runs WHERE run_id = ?", (run_id,)
+        ).fetchone()
+
+
+def test_a_run_first_carries_on_stopped_and_signed_off_claims(
+    monkeypatch, capsys, client, only, database
+):
+    only("CLM-1001", "CLM-1002", "CLM-1003")
+    subagent(monkeypatch, *decide("CLM-1002", "approve", 1350))
+    harness.run_claim_graph("CLM-1002", "t-held")
+    client.post("/api/claims/CLM-1002/sign-off", json={"handler_id": "HND-01"})
+    client.post("/api/claims/CLM-1003/start", json={"thread_id": "t-stopped"})
+    stopped_run = client.post("/api/runs", json={"cap": 5}).json()["run_id"]
+
+    subagent(
+        monkeypatch,
+        *decide("CLM-1003", "refer", 0),
+        *decide("CLM-1001", "refer", 0),
+    )
+    drive("CLM-1001", cap=1)
+
+    paid = get(client, "CLM-1002")
+    assert (paid["status"], paid["amount_paid"]) == ("decided", 1350.0)
+    assert paid["thread_id"] == "t-held"
+    carried = get(client, "CLM-1003")
+    assert (carried["status"], carried["thread_id"]) == ("decided", "t-stopped")
+    assert get(client, "CLM-1001")["status"] == "decided"
+    run = latest(client)
+    assert (run["run_id"], run["status"]) == (stopped_run + 1, "finished")
+    assert run_row(database, stopped_run) == (
+        "stopped",
+        f"Stopped before it finished. Run {run['run_id']} carried on its claims.",
+    )
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:2] == [
+        "CLM-1002  approve  $1,350.00",
+        "CLM-1003  refer  $0.00",
+    ]
+
+
+def test_a_finished_run_is_left_alone(monkeypatch, client, only, database):
+    only("CLM-1001")
+    monkeypatch.setattr(
+        provider,
+        "model",
+        lambda: StubModel(messages=iter(decide("CLM-1001", "refer", 0))),
+    )
+    drive("CLM-1001")
+    first = latest(client)["run_id"]
+    drive()
+    assert run_row(database, first) == ("finished", "All done.")

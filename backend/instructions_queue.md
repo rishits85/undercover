@@ -21,4 +21,5 @@ You don't need to count; the system checks these and tells you when you've misse
 - `work_claim` refuses a new claim once the cap is reached, and claims past the cap stay waiting.
 - `finish_run` refuses while a claim you started has failed and not been tried again, or while claims are still waiting inside the cap.
 - A claim that has been decided can't be worked again.
-- You can't decide, pay or sign off a claim. A payout over $1,000 waits for a handler's sign-off, which is expected.
+- You can't decide, pay or sign off a claim. A payout over $1,000 waits for a handler's sign-off, which is expected, and the system pays it once they sign off.
+- Before your run starts, the system carries on any claim an earlier run stopped partway, and pays any a handler has signed off. Those don't count against the cap.

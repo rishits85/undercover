@@ -10,6 +10,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Claim, Decision, Handler, Step } from "./api";
+import { time } from "./format";
 import { Refusal, claim, history, policy, stubApi } from "./testing";
 
 afterEach(() => {
@@ -89,6 +90,8 @@ const approval: Decision = {
   section: "Section 5, Baggage and Personal Effects",
   reason: "The suitcase was lost by the carrier.",
   decided_at: decidedAt,
+  signed_off_by: null,
+  signed_off_at: null,
 };
 
 const approved: Claim = {
@@ -96,7 +99,12 @@ const approved: Claim = {
   status: "decided",
   thread_id: "t-1",
   decision: approval,
-  payment: { amount: 420, paid_at: decidedAt, signed_off_by: null },
+  payment: {
+    amount: 420,
+    paid_at: decidedAt,
+    signed_off_by: null,
+    signed_off_at: null,
+  },
 };
 
 const held: Claim = {
@@ -194,11 +202,12 @@ it("lets a handler sign off a held payment", async () => {
 
   const signedOff: Claim = {
     ...held,
-    status: "decided",
-    payment: {
-      amount: 1350,
-      paid_at: decidedAt,
+    status: "in_progress",
+    decision: {
+      ...approval,
+      payout: 1350,
       signed_off_by: "Dana Whitfield",
+      signed_off_at: decidedAt,
     },
   };
   routes["POST /api/claims/CLM-1002/sign-off"] = signedOff;
@@ -206,15 +215,35 @@ it("lets a handler sign off a held payment", async () => {
   routes["GET /api/claims/CLM-1002"] = signedOff;
   fireEvent.click(button);
 
-  const payment = await panel.findByText(/signed off by Dana Whitfield/);
-  expect(payment.textContent).toBe(
-    "Paid $1,350.00, signed off by Dana Whitfield",
-  );
+  expect(
+    await panel.findByText("Signed off. The agent is paying it."),
+  ).toBeDefined();
+  expect(
+    panel.getByText(`Signed off by Dana Whitfield at ${time(decidedAt)}`),
+  ).toBeDefined();
+  expect(panel.queryByRole("button", { name: "Sign off" })).toBeNull();
   const [, init] = fetchMock.mock.calls.find(
     ([path, request]) =>
       path === "/api/claims/CLM-1002/sign-off" && request?.method === "POST",
   ) ?? [undefined, undefined];
   expect(init?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
+});
+
+it("shows who signed off a payment and when", async () => {
+  showClaim({
+    ...held,
+    status: "decided",
+    payment: {
+      amount: 1350,
+      paid_at: decidedAt,
+      signed_off_by: "Dana Whitfield",
+      signed_off_at: decidedAt,
+    },
+  });
+  const panel = await decisionPanel();
+  expect(panel.getByText(/^Paid/).textContent).toBe(
+    `Paid $1,350.00, signed off by Dana Whitfield at ${time(decidedAt)}`,
+  );
 });
 
 it("shows why a sign-off was refused", async () => {

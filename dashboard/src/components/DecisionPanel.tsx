@@ -25,6 +25,9 @@ export function DecisionPanel({
         <p className="muted">{undecided(claim)}</p>
       )}
       <Payments claim={claim} />
+      {decision?.signed_off_by && claim.status === "in_progress" && (
+        <p className="payment">Signed off. The agent is paying it.</p>
+      )}
       {decision && claim.status === "waiting_for_sign_off" && (
         <div className="sign-off">
           <p>
@@ -58,6 +61,12 @@ function DecisionDetails({ decision }: Readonly<{ decision: Decision }>) {
       <p className="section-ref">{decision.section}</p>
       <p className="reason">{decision.reason}</p>
       <p className="small muted">Decided at {time(decision.decided_at)}</p>
+      {decision.signed_off_by && decision.signed_off_at && (
+        <p className="small muted">
+          Signed off by {decision.signed_off_by} at{" "}
+          {time(decision.signed_off_at)}
+        </p>
+      )}
     </>
   );
 }
@@ -77,6 +86,7 @@ function Payments({ claim }: Readonly<{ claim: Claim }>) {
         <p className="payment">
           Paid <span className="mono">{money(payment.amount)}</span>
           {payment.signed_off_by && `, signed off by ${payment.signed_off_by}`}
+          {payment.signed_off_at && ` at ${time(payment.signed_off_at)}`}
         </p>
       )}
       {paidEarlier > 0 && (

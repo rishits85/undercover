@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { send } from "./api";
+import { agentCalls, send } from "./api";
 
 // These tests stand in for the agent by calling the API through the
 // dashboard's proxy, and watch the claim page update without a reload.
@@ -74,9 +74,21 @@ test("a handler signs off a payout over the limit", async ({
   });
   await decision.getByRole("button", { name: "Sign off" }).click();
   await expect(
+    page.locator(".claim-heading").getByText("In progress"),
+  ).toBeVisible();
+  await expect(
+    decision.getByText("Signed off. The agent is paying it."),
+  ).toBeVisible();
+  await expect(
+    decision.getByText(/Signed off by Dana Whitfield at/),
+  ).toBeVisible();
+  await expect.poll(() => agentCalls(request)).toContain("CLM-1020");
+
+  await send(request, "/api/claims/CLM-1020/payment", { amount: 1350 });
+  await expect(
     page.locator(".claim-heading").getByText("Decided"),
   ).toBeVisible();
   await expect(
-    page.getByText("Paid $1,350.00, signed off by Dana Whitfield"),
+    page.getByText(/Paid \$1,350\.00, signed off by Dana Whitfield at/),
   ).toBeVisible();
 });

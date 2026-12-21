@@ -31,6 +31,8 @@ const referral: Decision = {
   section: "Section 5, Baggage and Personal Effects",
   reason: "The police report is missing.",
   decided_at: "2026-12-04T10:00:00+00:00",
+  signed_off_by: null,
+  signed_off_at: null,
 };
 
 const referred: Claim = {
@@ -171,6 +173,7 @@ it("shows earlier decisions and feedback in time order", async () => {
           amount: 420,
           paid_at: referral.decided_at,
           signed_off_by: null,
+          signed_off_at: null,
         },
       },
     ],
@@ -218,7 +221,12 @@ it("shows a top-up alongside the earlier payment", async () => {
   showClaim({
     ...referred,
     decision: { ...referral, decision: "approve", payout: 500 },
-    payment: { amount: 80, paid_at: referral.decided_at, signed_off_by: null },
+    payment: {
+      amount: 80,
+      paid_at: referral.decided_at,
+      signed_off_by: null,
+      signed_off_at: null,
+    },
     amount_paid: 500,
   });
   const decision = await panel("Decision");

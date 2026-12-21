@@ -125,7 +125,7 @@ Seeding and scripts:
   - The client is the backend's only way to reach the agent. Its address is `UNDERCOVER_AGENT`, or `http://127.0.0.1:8002`.
   - If the agent can't be reached, the backend logs one line and the sign-off stands.
 - **`pay_claim`** returns 403 for a payout over the limit that hasn't been signed off, whatever calls it. A signed-off payment carries `signed_off_by` and `signed_off_at` from the decision.
-- **Repeats**: as decision 2 above. When two payments race, the database's primary key on the decision makes the second one see the first.
+- **Repeats**: as decision 2 above. When two payments race, the primary key on the decision refuses the second, so a claim is never paid twice.
 - **`fail_claim`** refuses (409) a claim that already has a decision.
 - The decision and the payment in `get_claim` gain `signed_off_by` and `signed_off_at`.
 - **Dashboard**:
@@ -281,7 +281,7 @@ Builds the backend changes in "Sign-off, payments and repeats", `backend/agent_c
 
 Until phase 5, a signed-off claim waits in progress for an agent that can pay it.
 
-- [ ] Backend tests pass:
+- [x] Backend tests pass:
   - A sign-off records the handler and the time, moves the claim to `in_progress`, pays nothing, and calls `agent_client.resume_claim` once, after the sign-off is saved. A recorder stands in for the agent, and it reads the claim as already signed off.
   - A second sign-off gets a 409.
   - The sign-off stands when the agent can't be reached.
@@ -290,11 +290,11 @@ Until phase 5, a signed-off claim waits in progress for an agent that can pay it
   - Repeating the same decision returns the claim with one decision. A different decision on a decided claim gets a 409.
   - `fail_claim` on a claim with a decision gets a 409.
   - Feedback reruns and top-ups still pass their tests.
-- [ ] Vitest: the decision panel shows the sign-off's handler and time on an in-progress claim, and on the payment line
-- [ ] e2e: a handler signs off on the dashboard. The claim shows In progress with the handler, the stand-in on port 8003 has one `resume_claim` call for that claim, and after the test pays the claim as the agent would, the page shows "Paid $1,350.00, signed off by Dana Whitfield"
-- [ ] `grep` finds no address for the agent outside `backend/agent_client.py` and the config
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Vitest: the decision panel shows the sign-off's handler and time on an in-progress claim, and on the payment line
+- [x] e2e: a handler signs off on the dashboard. The claim shows In progress with the handler, the stand-in on port 8003 has one `resume_claim` call for that claim, and after the test pays the claim as the agent would, the page shows "Paid $1,350.00, signed off by Dana Whitfield"
+- [x] `grep` finds no address for the agent outside `backend/agent_client.py` and the config
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 5: the claim agent as a LangGraph graph
 

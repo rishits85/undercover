@@ -89,6 +89,8 @@ decisions = Table(
     Column("section", Text, nullable=False),
     Column("reason", Text, nullable=False),
     Column("decided_at", String, nullable=False),
+    Column("signed_off_by", String),
+    Column("signed_off_at", String),
 )
 payments = Table(
     "payments",
@@ -98,6 +100,7 @@ payments = Table(
     Column("amount", Float, nullable=False),
     Column("paid_at", String, nullable=False),
     Column("signed_off_by", String),
+    Column("signed_off_at", String),
 )
 runs = Table(
     "runs",
@@ -171,9 +174,12 @@ claim_view = select(
     decisions.c.section,
     decisions.c.reason,
     decisions.c.decided_at,
+    decisions.c.signed_off_by,
+    decisions.c.signed_off_at,
     payments.c.amount,
     payments.c.paid_at,
-    payments.c.signed_off_by,
+    payments.c.signed_off_by.label("paid_signed_off_by"),
+    payments.c.signed_off_at.label("paid_signed_off_at"),
     select(func.coalesce(func.sum(paid.c.amount), 0.0))
     .where(paid.c.claim_id == claims.c.claim_id)
     .scalar_subquery()

@@ -85,9 +85,8 @@ def test_a_decided_claim_cannot_be_decided_or_started_again(client, status):
     assert (
         client.post("/api/claims/CLM-1001/decision", json=decision).status_code == 200
     )
-    assert (
-        client.post("/api/claims/CLM-1001/decision", json=decision).status_code == 409
-    )
+    again = {**decision, "decision": "decline", "payout": 0}
+    assert client.post("/api/claims/CLM-1001/decision", json=again).status_code == 409
     assert start(client, "CLM-1001").status_code == 409
     assert (
         client.post(

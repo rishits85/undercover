@@ -93,11 +93,11 @@ def test_a_higher_payout_on_a_rerun_pays_the_top_up(client):
         "The amount must be $80.00: the approved payout of $500.00"
         " less the $420.00 already paid"
     )
-    assert pay(client, "CLM-1001", 80).json()["amount"] == 80
+    assert pay(client, "CLM-1001", 80).json()["payment"]["amount"] == 80
     claim = client.get("/api/claims/CLM-1001").json()
     assert claim["payment"]["amount"] == 80
     assert claim["amount_paid"] == 500
-    assert pay(client, "CLM-1001", 80).status_code == 409
+    assert pay(client, "CLM-1001", 80).json()["amount_paid"] == 500
 
 
 @pytest.mark.parametrize("payout", [420, 300])
@@ -117,14 +117,17 @@ def test_a_rerun_over_the_limit_signs_off_the_top_up(client):
     start(client, "CLM-1001", "t-2")
     decide(client, "CLM-1001", "approve", 1350)
     assert pay(client, "CLM-1001", 930).status_code == 403
-    claim = client.post(
+    signed = client.post(
         "/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"}
     ).json()
+    assert signed["status"] == "in_progress"
+    claim = pay(client, "CLM-1001", 930).json()
     assert claim["status"] == "decided"
     assert claim["payment"] == {
         "amount": 930,
         "paid_at": claim["payment"]["paid_at"],
         "signed_off_by": "Dana Whitfield",
+        "signed_off_at": signed["decision"]["signed_off_at"],
     }
     assert claim["amount_paid"] == 1350
 
@@ -133,6 +136,7 @@ def test_signing_off_with_nothing_left_to_pay(client):
     start(client, "CLM-1001")
     decide(client, "CLM-1001", "approve", 1350)
     client.post("/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"})
+    pay(client, "CLM-1001", 1350)
     rerun(client, "CLM-1001")
     start(client, "CLM-1001", "t-2")
     decide(client, "CLM-1001", "approve", 1200)

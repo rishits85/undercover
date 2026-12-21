@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 
 from agent import api
 from backend.main import app
-from backend.tests.conftest import client, database
+from backend.tests.conftest import agent_calls, client, database
 
-__all__ = ["client", "database"]
+__all__ = ["agent_calls", "client", "database"]
 
 
 @pytest.fixture(autouse=True)

@@ -10,7 +10,8 @@ def database(tmp_path, monkeypatch):
     """Give every test its own freshly seeded database."""
     path = tmp_path / "undercover.db"
     monkeypatch.setenv("UNDERCOVER_DB", str(path))
-    seed(path)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    seed()
     return path
 
 

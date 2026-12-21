@@ -266,14 +266,14 @@ Builds `agent/tracing.py` and passes its config to every claim agent run. In thi
 
 Moves the backend to SQLAlchemy Core, adds Supabase through `DATABASE_URL`, `npm run seed`, and `.env` for `npm run dev`. `sqlalchemy` moves into the main dependencies.
 
-- [ ] Every backend and agent test passes on SQLite, unchanged apart from fixtures, with no network
-- [ ] `grep` finds no `sqlite3` import and no hand-built SQL string in `backend/main.py`
-- [ ] `npm run seed` reports 25 claims, and so on, on Supabase. Through the Supabase MCP server, `list_tables` shows UnderCover's tables in the `undercover` schema and none in `public`. Running it a second time works too
-- [ ] With `npm run dev`, `curl http://127.0.0.1:8000/api/claims` returns 25 waiting claims from Supabase, and the dashboard's queue page shows them (checked with the Playwright MCP server)
-- [ ] `uv run -m backend.seed` with no `.env` loaded still seeds `undercover.db`
-- [ ] The engine's pool is at most 4 connections (`pool_size=4`, `max_overflow=0`)
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Every backend and agent test passes on SQLite, unchanged apart from fixtures, with no network
+- [x] `grep` finds no `sqlite3` import and no hand-built SQL string in `backend/main.py`
+- [x] `npm run seed` reports 25 claims, and so on, on Supabase. Through the Supabase MCP server, `list_tables` shows UnderCover's tables in the `undercover` schema and none in `public`. Running it a second time works too
+- [x] With `npm run dev`, `curl http://127.0.0.1:8000/api/claims` returns 25 waiting claims from Supabase, and the dashboard's queue page shows them (checked with the Playwright MCP server)
+- [x] `uv run -m backend.seed` with no `.env` loaded still seeds `undercover.db`
+- [x] The engine's pool is at most 4 connections (`pool_size=4`, `max_overflow=0`)
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 4: sign-off, payments and repeats in the backend
 

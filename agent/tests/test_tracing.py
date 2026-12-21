@@ -1,8 +1,9 @@
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 
-from agent import harness, tracing
+from agent import harness, provider, tracing
 from agent.tests.test_agent import StubModel
+from agent.tests.test_queue import decide, drive
 
 
 class Recorder(BaseCallbackHandler):
@@ -49,3 +50,30 @@ def test_flush_sends_the_buffered_traces(monkeypatch):
     monkeypatch.setattr(tracing, "get_client", Client)
     tracing.flush_traces()
     assert flushed == [True]
+
+
+class RootRecorder(BaseCallbackHandler):
+    """Keeps the metadata of each chain run that starts a trace of its own."""
+
+    def __init__(self):
+        self.roots = []
+
+    def on_chain_start(self, serialized, inputs, *, parent_run_id=None, **kwargs):
+        if parent_run_id is None:
+            self.roots.append((kwargs.get("metadata") or {}).get("langfuse_session_id"))
+
+
+def test_a_claim_worked_by_the_queue_agent_is_a_trace_of_its_own(
+    monkeypatch, client, only
+):
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+    recorder = RootRecorder()
+    monkeypatch.setattr(tracing, "handler", lambda: recorder)
+    only("CLM-1001")
+    work = StubModel(messages=iter(decide("CLM-1001", "refer", 0)))
+    monkeypatch.setattr(provider, "model", lambda: work)
+
+    drive("CLM-1001")
+    thread_id = client.get("/api/claims/CLM-1001").json()["thread_id"]
+    assert recorder.roots == [f"CLM-1001 {thread_id}"]

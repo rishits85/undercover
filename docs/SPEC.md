@@ -26,6 +26,8 @@ The agent organizes its own work. We start it once and it works every waiting cl
 - For trials, a run can be capped at a number of claims, and the rest stay waiting. The agent can also be run on one named claim.
 - It looks up the sections of the wording and the manual it needs for each claim, instead of being given whole documents.
 - Before it finishes, it checks that it hasn't missed a waiting claim within its cap.
+- When it approves a payout over the limit, it stops and waits for a handler, keeping everything it has worked out. As soon as a handler signs off on the dashboard, it picks the claim back up from where it stopped and pays it. Between the sign-off and the payment the claim shows as in progress, and if the agent isn't running at that moment, it picks the claim up the next time it runs. The payment records who signed off and when. For now a handler can only sign off; rejecting a held payout comes later.
+- If it is stopped partway through a claim, by a crash, a restart or Ctrl-C, it carries on with that claim from where it got to the next time it runs, and that doesn't count as a new attempt. A claim that fails with an error still goes back in the queue and starts afresh. A run that was stopped is finished by the next run, which first carries on the claims it left.
 
 ## What the team needs to see
 

@@ -7,6 +7,7 @@ limits. Ctrl-C leaves the claim where it got to, for the next run to carry on.
 The queue agent, in agent/orchestrator.py, hands each claim to run_claim.
 """
 
+import contextvars
 import time
 import uuid
 from typing import Any
@@ -44,8 +45,13 @@ def claim_graph(llm: BaseChatModel | None):
 def invoke_claim_graph(
     claim_id: str, thread_id: str, payload: Any, llm: BaseChatModel | None
 ) -> dict[str, Any]:
-    """Run the claim graph on a thread, saving every step before the next."""
-    return claim_graph(llm).invoke(
+    """Run the claim graph on a thread, saving every step before the next.
+
+    It runs in a fresh context, so each claim is a trace of its own in Langfuse,
+    in its session, even when the queue agent's work_claim tool runs it.
+    """
+    return contextvars.Context().run(
+        claim_graph(llm).invoke,
         payload,
         config={
             "configurable": {"thread_id": thread_id},

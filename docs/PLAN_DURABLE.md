@@ -322,20 +322,26 @@ Builds `agent/graph.py`, `agent/checkpoints.py` and the harness changes, removes
 
 Builds `agent/service.py`, adds `dev:agent` to `npm run dev`, adds `UNDERCOVER_AGENT`, `DATABASE_URL` and the Langfuse keys to `.env.example`, and brings the docs up to date.
 
-- [ ] `uv run pytest agent/tests/test_service.py` passes:
+- [x] `uv run pytest agent/tests/test_service.py` passes:
   - `resume_claim` returns 202 and runs `carry_on_claim` for that claim (swapped out)
   - an id that doesn't match the pattern gets a 422
   - both operations follow the API rules
-- [ ] `npm run dev` starts the backend, the dashboard and the agent service, and `curl http://127.0.0.1:8002/api/health` answers
-- [ ] **Live run.** After `npm run seed`, `uv run -m agent --limit 5` on the default model works five claims. A claim over the limit (such as CLM-1008) waits for sign-off.
-- [ ] **Sign-off on the dashboard.** Signed off through the Playwright MCP server, the claim shows In progress, then Paid within five seconds, with the handler and the time, with no `uv run -m agent` running.
-- [ ] **Connections.** During the live run, `SELECT count(*) FROM pg_stat_activity WHERE usename = 'postgres'` through the Supabase MCP server is 12 or fewer.
-- [ ] **Langfuse.** Through Langfuse's API, the held claim's session has traces from before and after the sign-off.
-- [ ] **When the agent is away.** A sign-off with the agent service stopped leaves the claim In progress. The next `uv run -m agent --limit 5` pays it first, with no new decision.
-- [ ] `docs/SPEC.md`'s "Working the queue" section describes the wait for sign-off and carrying on after a stop. Its Rules are unchanged.
-- [ ] `docs/TECH_STACK.md`, `docs/PROCESS.md` (`npm run dev`, `npm run seed` and live runs on Supabase), `docs/CODE_STANDARDS.md` rule 9 and `docs/STATUS.md` describe the product as it now is.
-- [ ] Review checklist passed on the whole build's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] `npm run dev` starts the backend, the dashboard and the agent service, and `curl http://127.0.0.1:8002/api/health` answers
+- [x] **Live run.** After `npm run seed`, `uv run -m agent --limit 5` on the default model works five claims. A claim over the limit (such as CLM-1008) waits for sign-off.
+- [x] **Sign-off on the dashboard.** Signed off through the Playwright MCP server, the claim shows In progress, then Paid within five seconds, with the handler and the time, with no `uv run -m agent` running.
+- [x] **Connections.** During the live run, `SELECT count(*) FROM pg_stat_activity WHERE usename = 'postgres'` through the Supabase MCP server is 12 or fewer.
+- [x] **Langfuse.** Through Langfuse's API, the held claim's session has traces from before and after the sign-off.
+- [x] **When the agent is away.** A sign-off with the agent service stopped leaves the claim In progress. The next `uv run -m agent --limit 5` pays it first, with no new decision.
+- [x] `docs/SPEC.md`'s "Working the queue" section describes the wait for sign-off and carrying on after a stop. Its Rules are unchanged.
+- [x] `docs/TECH_STACK.md`, `docs/PROCESS.md` (`npm run dev`, `npm run seed` and live runs on Supabase), `docs/CODE_STANDARDS.md` rule 9 and `docs/STATUS.md` describe the product as it now is.
+- [x] Review checklist passed on the whole build's diff
+- [x] `npm run check` is green with `.env` moved out of the way
+
+## What the build found
+
+- **The Playwright MCP server wasn't set up** in the session that built this, so the browser checks in phases 3 and 6 drove the dashboard with the Playwright library from a script instead. Add the MCP server to repeat them that way.
+- **Langfuse sessions in a queue run.** The first live run showed that a claim worked through the queue agent's `work_claim` tool became a child of that tool call. Langfuse's handler only sets the session on a root run, so the work before a sign-off had no session. Each claim's graph now runs in a fresh context, as a trace of its own, and a test covers it.
+- **Langfuse Cloud removed its v3 traces API** on November 16, 2026, so sessions are read through `GET /api/public/v2/observations` with `session_id`.
 
 ## Risks I'll watch
 

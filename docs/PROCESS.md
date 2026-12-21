@@ -1,6 +1,6 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend and the dashboard.
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend, the dashboard and the agent service, passing them `.env`, so with `DATABASE_URL` set they use Supabase. `npm run seed` rebuilds the database `.env` names.
 
 `npm run check` runs every check:
 
@@ -60,4 +60,5 @@ Read the diff as a reviewer would, and fix every "no":
 - Never push.
 - Don't open `data/evals/` unless you're asked to.
 - Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files.
-- For a live run with the real model, reseed first and cap the run at five claims. To keep the main database as it is, run a backend on a scratch database (`UNDERCOVER_DB`) and point the agent at it with `UNDERCOVER_API`.
+- For a live run with the real model, reseed first (`npm run seed`) and cap the run at five claims. To keep the main database as it is, run a backend without `.env` on a scratch SQLite database (`UNDERCOVER_DB`) and point the agent at it with `UNDERCOVER_API`.
+- `npm run check` needs no Supabase, Langfuse or OpenRouter: the tests run on SQLite with a stub model and an in-memory checkpointer, and Playwright's backend calls a stand-in for the agent service on port 8003.

@@ -228,6 +228,52 @@ class RerunRequest(RequestBody):
     )
 
 
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
+
+
+class PayoutLine(RequestBody):
+    """One covered item or expense on a claim."""
+
+    description: str = Field(min_length=1, max_length=500)
+    amount: Dollars = Field(ge=0, description="The total claimed for the line")
+    quantity: int = Field(ge=1, le=1000, description="How many separate items")
+    kind: LineKind
+    nights: int = Field(ge=0, le=365, description="For a hotel, the nights")
+    hours: float = Field(
+        ge=0, le=8760, allow_inf_nan=False, description="For meals, the delay"
+    )
+
+
+class PayoutRequest(RequestBody):
+    benefit: Benefit
+    lines: list[PayoutLine] = Field(min_length=1, max_length=100)
+    paid_by_others: Dollars = Field(
+        ge=0, description="What others have paid or refunded for the same loss"
+    )
+
+
+class PayoutStep(BaseModel):
+    step: str
+    amount: float
+
+
+class Payout(BaseModel):
+    calculation: list[PayoutStep]
+    payout: float
+    needs_sign_off: bool
+
+
 class FailRequest(RequestBody):
     error: str = Field(
         min_length=1, max_length=2000, description="Why the agent's run failed"

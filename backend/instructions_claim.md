@@ -14,7 +14,7 @@ Decide only from what you have read: the claim and every one of its documents, t
 - The benefit's conditions are met, and neither its own exclusions nor the general exclusions apply. An add-on on the policy can change both.
 - The documents the benefit needs are attached, and they agree with the customer's story.
 - The customer's earlier claims, where the manual says they matter.
-- The payout follows the wording's section on how we work out your payment.
+- The payout follows the wording's section on how we work out your payment. `calculate_payout` applies our payout rules: you judge which lines are covered, what counts as one item and what others have paid, and it applies the limits, the deductible and the maximum. Record the payout it returns.
 
 ## The three decisions
 

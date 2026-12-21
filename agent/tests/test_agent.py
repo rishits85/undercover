@@ -63,6 +63,7 @@ def test_tools_are_named_after_backend_operations(client):
         "get_claim_history",
         "list_sections",
         "get_section",
+        "calculate_payout",
         "record_decision",
         "pay_claim",
     ]
@@ -107,6 +108,44 @@ def test_run_approves_and_pays_within_the_limit(client):
     assert steps[9]["content"] == "pay_claim(amount=420.0)"
     assert steps[-1]["content"] == "Decision: approve."
     assert {s["thread_id"] for s in steps} == {"thread-1"}
+
+
+def test_the_payout_tool_works_out_the_payout_for_its_own_claim(client):
+    stub = StubModel(
+        messages=iter(
+            [
+                call(
+                    "calculate_payout",
+                    benefit="baggage",
+                    lines=[
+                        {"description": "Suitcase", "amount": 239.99, "kind": "item"},
+                        {
+                            "description": "Three T-shirts",
+                            "amount": 74.97,
+                            "quantity": 3,
+                            "kind": "item",
+                        },
+                    ],
+                    paid_by_others=100,
+                ),
+                call(
+                    "record_decision",
+                    decision="approve",
+                    payout=164.96,
+                    section="Section 5, Baggage",
+                    reason="The bag was lost.",
+                ),
+                AIMessage(content="CLM-1001: approve, $164.96"),
+            ]
+        )
+    )
+    harness.run_claim_agent("CLM-1001", "thread-1", stub)
+
+    result = stub.prompts[1][-1]
+    assert isinstance(result, ToolMessage)
+    assert '"payout": 164.96' in result.text
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert claim["decision"]["payout"] == 164.96
 
 
 def test_run_uses_the_instructions_from_the_backend(client):

@@ -29,6 +29,8 @@ from backend.models import (
     Instructions,
     Payment,
     PaymentRequest,
+    Payout,
+    PayoutRequest,
     Policy,
     PolicyId,
     PreviousClaim,
@@ -47,6 +49,7 @@ from backend.models import (
     TodoItem,
     TodosRequest,
 )
+from backend.payout import work_out_payout
 
 HERE = Path(__file__).parent
 
@@ -362,6 +365,22 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
         ("waiting_for_sign_off" if held else "decided", decision_id, claim_id),
     )
     return to_claim(db, find_claim(db, claim_id))
+
+
+@router.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
+def calculate_payout(claim_id: ClaimId, request: PayoutRequest, db: Database) -> Payout:
+    """Work out the payout on a claim with UnderCover's payout rules."""
+    policy_id = json.loads(find_claim(db, claim_id)["record"])["policy_id"]
+    policy = db.execute(
+        "SELECT record FROM policies WHERE policy_id = ?", (policy_id,)
+    ).fetchone()
+    return work_out_payout(
+        json.loads(policy["record"]),
+        request.benefit,
+        request.lines,
+        request.paid_by_others,
+        approval_limit(db),
+    )
 
 
 def top_up(claim: sqlite3.Row) -> float:

@@ -85,6 +85,13 @@ def record_decision(
     return call("POST", f"/claims/{claim_id}/decision", body)
 
 
+def calculate_payout(
+    claim_id: str, benefit: str, lines: list[dict[str, Any]], paid_by_others: float
+) -> dict[str, Any]:
+    body = {"benefit": benefit, "lines": lines, "paid_by_others": paid_by_others}
+    return call("POST", f"/claims/{claim_id}/payout", body)
+
+
 def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 

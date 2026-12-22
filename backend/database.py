@@ -184,12 +184,16 @@ claim_view = select(
     .where(paid.c.claim_id == claims.c.claim_id)
     .scalar_subquery()
     .label("amount_paid"),
+    select(func.count())
+    .where(feedback.c.claim_id == claims.c.claim_id)
+    .scalar_subquery()
+    .label("feedback_count"),
 ).select_from(
     claims.join(customers, customers.c.customer_id == claims.c.customer_id)
     .outerjoin(decisions, decisions.c.decision_id == claims.c.decision_id)
     .outerjoin(payments, payments.c.decision_id == claims.c.decision_id)
 )
-"""Each claim with its customer, current decision, payment and total paid."""
+"""Each claim with its customer, decision, payment, total paid and feedback count."""
 
 
 def database_path() -> Path:

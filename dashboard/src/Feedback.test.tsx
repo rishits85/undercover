@@ -51,6 +51,7 @@ const feedback = {
 
 const sentBack: Claim = {
   ...claim,
+  sent_back: true,
   thread_id: "t-1",
   earlier_decisions: [{ ...referral, payment: null }],
   feedback: [feedback],
@@ -112,6 +113,8 @@ it("sends a decided claim back to the agent with feedback", async () => {
 
   const decision = await panel("Decision");
   expect(await decision.findByText(/Sent back to the agent/)).toBeDefined();
+  const heading = document.querySelector(".claim-heading");
+  expect(heading?.textContent).toContain("WaitingSent back");
   expect(
     screen.queryByRole("heading", { name: "Send back to the agent" }),
   ).toBeNull();

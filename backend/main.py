@@ -149,6 +149,11 @@ def find_record(db: Connection, column, key: str, name: str) -> dict:
     return json.loads(record)
 
 
+def is_sent_back(row: RowMapping) -> bool:
+    """Say whether a handler sent the claim back and the agent hasn't started it."""
+    return row["status"] == "waiting" and row["feedback_count"] > 0
+
+
 def to_summary(row: RowMapping) -> ClaimSummary:
     """Build a claim's line in the queue from its row."""
     return ClaimSummary(
@@ -159,6 +164,7 @@ def to_summary(row: RowMapping) -> ClaimSummary:
             "customer_name": row["customer_name"],
             "decision": row["decision"],
             "payout": row["payout"],
+            "sent_back": is_sent_back(row),
         }
     )
 
@@ -244,6 +250,7 @@ def to_claim(db: Connection, row: RowMapping) -> Claim:
             "failure": row["failure"],
             "customer_name": row["customer_name"],
             "thread_id": row["thread_id"],
+            "sent_back": is_sent_back(row),
             "decision": decision,
             "payment": to_payment(row),
             "amount_paid": row["amount_paid"],

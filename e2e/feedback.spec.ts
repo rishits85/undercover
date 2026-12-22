@@ -44,11 +44,18 @@ test("a handler sends a claim back and the agent works it again", async ({
   await form.getByRole("button", { name: "Send back to the agent" }).click();
 
   await expect(heading.getByText("Waiting")).toBeVisible();
+  await expect(heading.getByText("Sent back")).toBeVisible();
   await expect(page.getByText(/Sent back to the agent/)).toBeVisible();
   await expect(form).toHaveCount(0);
 
+  await page.goto("/");
+  const row = page.getByRole("row", { name: /CLM-1013/ });
+  await expect(row.getByText("Sent back")).toBeVisible();
+  await page.goto("/claims/CLM-1013");
+
   await work(request, "e2e-run-2", 200, 50);
   await expect(heading.getByText("Decided")).toBeVisible();
+  await expect(heading.getByText("Sent back")).toHaveCount(0);
 
   const decision = page.getByRole("region", { name: "Decision" });
   await expect(decision.getByText("$200.00")).toBeVisible();

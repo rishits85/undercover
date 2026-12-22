@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { api, type Status } from "../api";
-import { DecisionChip, StatusChip } from "../components/Chips";
+import { DecisionChip, SentBackChip, StatusChip } from "../components/Chips";
 import { CurrentRun } from "../components/CurrentRun";
 import { Message } from "../components/Message";
 import { date, label, money, statusLabels } from "../format";
@@ -67,7 +67,10 @@ export function QueuePage() {
                 <td className="num mono">{money(claim.amount_claimed)}</td>
                 <td className="nowrap">{date(claim.submitted_on)}</td>
                 <td>
-                  <StatusChip status={claim.status} />
+                  <span className="chips">
+                    <StatusChip status={claim.status} />
+                    {claim.sent_back && <SentBackChip />}
+                  </span>
                 </td>
                 <td>
                   {claim.decision && <DecisionChip decision={claim.decision} />}

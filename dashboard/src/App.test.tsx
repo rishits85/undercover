@@ -41,6 +41,23 @@ it("shows the queue with counts by state", async () => {
   expect(within(row).getByText("$420.00")).toBeDefined();
   expect(screen.getAllByText("$1,150.00")).toHaveLength(2);
   expect(screen.getAllByText("Jul 20, 2026")).toHaveLength(2);
+  expect(screen.queryByText("Sent back")).toBeNull();
+});
+
+it("marks a claim a handler sent back to the agent", async () => {
+  stubApi({
+    "GET /api/claims": [
+      summary,
+      { ...summary, claim_id: "CLM-1003", sent_back: true },
+    ],
+  });
+  renderAt("/");
+  const row = await screen.findByRole("row", { name: /CLM-1003/ });
+  expect(within(row).getByText("Waiting")).toBeDefined();
+  expect(within(row).getByText("Sent back")).toBeDefined();
+  const other = screen.getByRole("row", { name: /CLM-1002/ });
+  expect(within(other).queryByText("Sent back")).toBeNull();
+  expect(screen.getByLabelText("Waiting: 2")).toBeDefined();
 });
 
 it("shows an error when the queue can't load", async () => {

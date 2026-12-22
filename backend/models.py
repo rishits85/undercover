@@ -79,6 +79,9 @@ class ClaimSummary(BaseModel):
     decision: DecisionKind | None
     payout: float | None
     failure: str | None
+    sent_back: bool = Field(
+        description="Sent back by a handler, and the agent hasn't started on it"
+    )
 
 
 class SectionTitle(BaseModel):
@@ -115,6 +118,7 @@ class Claim(BaseModel):
     documents: list[Document]
     status: Status
     failure: str | None
+    sent_back: bool
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None

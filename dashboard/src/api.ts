@@ -20,6 +20,7 @@ export interface ClaimSummary {
   decision: DecisionKind | null;
   payout: number | null;
   failure: string | null;
+  sent_back: boolean;
 }
 
 export interface Item {
@@ -101,6 +102,7 @@ export interface Claim {
   documents: ClaimDocument[];
   status: Status;
   failure: string | null;
+  sent_back: boolean;
   thread_id: string | null;
   decision: Decision | null;
   payment: Payment | null;

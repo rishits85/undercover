@@ -160,3 +160,24 @@ def test_each_run_keeps_its_own_steps(client):
         ("t-1", "a"),
         ("t-2", "b"),
     ]
+
+
+def summary(client, claim_id):
+    return next(
+        c for c in client.get("/api/claims").json() if c["claim_id"] == claim_id
+    )
+
+
+def test_a_claim_sent_back_is_marked_until_the_agent_starts_it(client):
+    approve_and_pay(client, "CLM-1001", 420)
+    assert summary(client, "CLM-1001")["sent_back"] is False
+    rerun(client, "CLM-1001")
+    assert summary(client, "CLM-1001")["sent_back"] is True
+    assert summary(client, "CLM-1001")["status"] == "waiting"
+    assert client.get("/api/claims/CLM-1001").json()["sent_back"] is True
+    assert summary(client, "CLM-1002")["sent_back"] is False
+
+    start(client, "CLM-1001", "t-2")
+    assert summary(client, "CLM-1001")["sent_back"] is False
+    decide(client, "CLM-1001", "approve", 420)
+    assert client.get("/api/claims/CLM-1001").json()["sent_back"] is False

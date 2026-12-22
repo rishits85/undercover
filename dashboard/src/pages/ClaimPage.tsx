@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useParams } from "react-router";
 import { ApiError, api, type Claim } from "../api";
-import { StatusChip } from "../components/Chips";
+import { SentBackChip, StatusChip } from "../components/Chips";
 import { DecisionPanel } from "../components/DecisionPanel";
 import { FeedbackForm } from "../components/FeedbackForm";
 import { Message } from "../components/Message";
@@ -27,7 +27,10 @@ export function ClaimPage() {
       <div className="claim-heading">
         <p className="mono muted">{claim.claim_id}</p>
         <h1>{claim.summary}</h1>
-        <StatusChip status={claim.status} />
+        <span className="chips">
+          <StatusChip status={claim.status} />
+          {claim.sent_back && <SentBackChip />}
+        </span>
       </div>
       <div className="claim-layout">
         <div className="column">

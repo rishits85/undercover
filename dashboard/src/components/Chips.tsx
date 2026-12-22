@@ -7,6 +7,17 @@ export function StatusChip({ status }: Readonly<{ status: Status }>) {
   );
 }
 
+export function SentBackChip() {
+  return (
+    <span
+      className="chip sent-back"
+      title="A handler sent it back to the agent"
+    >
+      Sent back
+    </span>
+  );
+}
+
 export function DecisionChip({
   decision,
 }: Readonly<{ decision: DecisionKind }>) {

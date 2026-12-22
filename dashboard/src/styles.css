@@ -188,6 +188,16 @@ p {
   background: var(--coral);
 }
 
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sent-back {
+  background: var(--sea-mist);
+}
+
 .status-waiting {
   background: var(--cerulean);
   color: #ffffff;

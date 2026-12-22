@@ -1,0 +1,320 @@
+"""The shapes of the backend's requests and responses."""
+
+from typing import Annotated, Literal, Self
+
+from fastapi import Path
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Status = Literal[
+    "waiting",
+    "in_progress",
+    "waiting_for_sign_off",
+    "decided",
+    "failed",
+    "needs_handler",
+]
+TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
+RunStatus = Literal["running", "finished", "stopped"]
+DecisionKind = Literal["approve", "decline", "refer"]
+DocumentName = Literal["wording", "manual"]
+StepKind = Literal["tool_call", "tool_result", "message"]
+
+ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$")]
+PolicyId = Annotated[str, Path(pattern=r"^POL-\d+$")]
+CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
+RunId = Annotated[int, Path(ge=1)]
+SectionNumber = Annotated[int, Path(ge=0)]
+HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
+Dollars = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class Item(BaseModel):
+    description: str
+    category: str
+    amount: float
+
+
+class Document(BaseModel):
+    name: str
+    type: str
+    content: str
+
+
+class Decision(BaseModel):
+    decision: DecisionKind
+    payout: float
+    section: str
+    reason: str
+    decided_at: str
+    signed_off_by: str | None
+    signed_off_at: str | None
+
+
+class Payment(BaseModel):
+    amount: float
+    paid_at: str
+    signed_off_by: str | None
+    signed_off_at: str | None
+
+
+class EarlierDecision(Decision):
+    payment: Payment | None
+
+
+class Feedback(BaseModel):
+    handler_id: str
+    handler_name: str
+    text: str
+    created_at: str
+
+
+class ClaimSummary(BaseModel):
+    claim_id: str
+    customer_name: str
+    claim_type: str
+    summary: str
+    amount_claimed: float
+    submitted_on: str
+    status: Status
+    decision: DecisionKind | None
+    payout: float | None
+    failure: str | None
+    sent_back: bool = Field(
+        description="Sent back by a handler, and the agent hasn't started on it"
+    )
+
+
+class SectionTitle(BaseModel):
+    number: int
+    title: str
+
+
+class Section(SectionTitle):
+    document: DocumentName
+    text: str
+
+
+class Read(BaseModel):
+    thread_id: str
+    document: DocumentName
+    number: int
+    title: str
+    read_at: str
+
+
+class Claim(BaseModel):
+    claim_id: str
+    policy_id: str
+    customer_id: str
+    customer_name: str
+    claim_type: str
+    submitted_on: str
+    incident_date: str
+    incident_location: str
+    summary: str
+    story: str
+    items: list[Item]
+    amount_claimed: float
+    documents: list[Document]
+    status: Status
+    failure: str | None
+    sent_back: bool
+    thread_id: str | None
+    decision: Decision | None
+    payment: Payment | None
+    amount_paid: float
+    earlier_decisions: list[EarlierDecision]
+    feedback: list[Feedback]
+    reads: list[Read]
+
+
+class Trip(BaseModel):
+    destination: str
+    departs_on: str
+    returns_on: str
+    trip_cost: float
+
+
+class Policy(BaseModel):
+    policy_id: str
+    customer_id: str
+    plan: str
+    add_ons: list[str]
+    purchased_on: str
+    sold_through: str
+    trip: Trip
+    travelers: list[str]
+    status: str
+
+
+class PreviousClaim(BaseModel):
+    claim_id: str
+    filed_on: str
+    incident_date: str
+    claim_type: str
+    summary: str
+    outcome: str
+    amount_paid: float
+
+
+class Handler(BaseModel):
+    handler_id: str
+    name: str
+    role: str
+    can_approve_over_limit: bool
+
+
+class Step(BaseModel):
+    step_id: int
+    thread_id: str
+    kind: StepKind
+    content: str
+    created_at: str
+
+
+class Instructions(BaseModel):
+    queue: str
+    claim: str
+
+
+class RequestBody(BaseModel):
+    """A request body: every field is bounded and unknown fields are refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class StartRequest(RequestBody):
+    thread_id: str = Field(min_length=1, max_length=100)
+
+
+class StepRequest(RequestBody):
+    kind: StepKind
+    content: str = Field(min_length=1, max_length=200_000)
+
+
+class DecisionRequest(RequestBody):
+    decision: DecisionKind
+    payout: Dollars = Field(
+        ge=0, description="In US dollars, 0 for a decline or referral"
+    )
+    section: str = Field(
+        min_length=1,
+        max_length=200,
+        description="The section of the policy wording relied on",
+    )
+    reason: str = Field(
+        min_length=1,
+        max_length=4000,
+        description="Two or three sentences explaining the decision",
+    )
+
+    @model_validator(mode="after")
+    def check_payout(self) -> Self:
+        """An approval pays something, and a decline or referral pays nothing."""
+        if self.decision == "approve" and self.payout == 0:
+            raise ValueError("An approval needs a payout above zero")
+        if self.decision != "approve" and self.payout != 0:
+            raise ValueError("A decline or a referral has a payout of zero")
+        return self
+
+
+class PaymentRequest(RequestBody):
+    amount: Dollars = Field(gt=0, description="The approved payout in US dollars")
+
+
+class SignOffRequest(RequestBody):
+    handler_id: HandlerId
+
+
+class RerunRequest(RequestBody):
+    handler_id: HandlerId
+    feedback: str = Field(
+        min_length=1,
+        max_length=4000,
+        description="What the agent should know when it works the claim again",
+    )
+
+
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
+
+
+class PayoutLine(RequestBody):
+    """One covered item or expense on a claim."""
+
+    description: str = Field(min_length=1, max_length=500)
+    amount: Dollars = Field(ge=0, description="The total claimed for the line")
+    quantity: int = Field(ge=1, le=1000, description="How many separate items")
+    kind: LineKind
+    nights: int = Field(ge=0, le=365, description="For a hotel, the nights")
+    hours: float = Field(
+        ge=0, le=8760, allow_inf_nan=False, description="For meals, the delay"
+    )
+
+
+class PayoutRequest(RequestBody):
+    benefit: Benefit
+    lines: list[PayoutLine] = Field(min_length=1, max_length=100)
+    paid_by_others: Dollars = Field(
+        ge=0, description="What others have paid or refunded for the same loss"
+    )
+
+
+class PayoutStep(BaseModel):
+    step: str
+    amount: float
+
+
+class Payout(BaseModel):
+    calculation: list[PayoutStep]
+    payout: float
+    needs_sign_off: bool
+
+
+class FailRequest(RequestBody):
+    error: str = Field(
+        min_length=1, max_length=2000, description="Why the agent's run failed"
+    )
+    counts: bool = Field(
+        description="False when the agent tries again at once, as after rate limiting"
+    )
+
+
+class TodoItem(RequestBody):
+    text: str = Field(min_length=1, max_length=500)
+    status: TodoStatus
+
+
+class Run(BaseModel):
+    run_id: int
+    cap: int
+    status: RunStatus
+    started_at: str
+    finished_at: str | None
+    summary: str | None
+    todos: list[TodoItem]
+
+
+class StartRunRequest(RequestBody):
+    cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
+
+
+class TodosRequest(RequestBody):
+    todos: list[TodoItem] = Field(max_length=500)
+
+
+class FinishRunRequest(RequestBody):
+    status: Literal["finished", "stopped"]
+    summary: str = Field(
+        min_length=1, max_length=4000, description="A short note for the handlers"
+    )

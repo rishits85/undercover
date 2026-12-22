@@ -1,0 +1,563 @@
+:root {
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sea-mist: #cdd8db;
+
+  --page: #f0f4f5;
+  --panel: #ffffff;
+  --inset: #f4f7f8;
+  --ink: var(--midnight);
+  --muted: #4b6f7b;
+  --link: #0b6e8f;
+  --green-text: #037a5b;
+
+  color-scheme: light;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--page);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04232e;
+    --panel: #000000;
+    --inset: #0a1d24;
+    --ink: var(--sea-mist);
+    --muted: #93aab1;
+    --link: #6fcbe8;
+    --green-text: #6ff0c9;
+
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+
+a {
+  color: var(--link);
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.9rem;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.87rem;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.header {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  color: var(--ink);
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tagline {
+  font-family: "Instrument Serif", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.3rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.nav {
+  display: flex;
+  gap: 6px;
+}
+
+.nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+
+.nav a.active {
+  background: var(--panel);
+}
+
+.page {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 24px 48px;
+}
+
+.lead {
+  color: var(--muted);
+  margin: -8px 0 20px;
+  max-width: 60ch;
+}
+
+.message {
+  color: var(--muted);
+  padding: 24px 0;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 20px 24px;
+}
+
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--midnight);
+}
+
+.status-decided,
+.decision-approve {
+  background: var(--sea-green);
+}
+
+.status-in_progress,
+.decision-refer {
+  background: var(--marigold);
+}
+
+.status-waiting_for_sign_off,
+.decision-decline {
+  background: var(--coral);
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sent-back {
+  background: var(--sea-mist);
+}
+
+.status-waiting {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.status-failed,
+.status-needs_handler,
+.todo-left_for_handler {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.todo-to_do {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.todo-in_progress {
+  background: var(--marigold);
+}
+
+.todo-done {
+  background: var(--sea-green);
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.todo-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.run-summary {
+  margin: 0;
+}
+
+.read-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.failure {
+  background: color-mix(in srgb, var(--raspberry) 20%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tile-count {
+  font-size: 1.8rem;
+  font-weight: 500;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table th,
+.table td {
+  padding: 9px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table tbody tr:nth-child(odd) td {
+  background: var(--inset);
+}
+
+/* Covers the hairline Chrome leaves between shaded cells at fractional widths */
+.table tbody tr:nth-child(odd) td + td {
+  box-shadow: -1px 0 0 var(--inset);
+}
+
+.table tbody tr:nth-child(odd) td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.table tbody tr:nth-child(odd) td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.table tfoot th,
+.table tfoot td {
+  font-weight: 600;
+}
+
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.claim-heading {
+  margin-bottom: 20px;
+}
+
+.claim-heading h1 {
+  margin: 4px 0 10px;
+}
+
+.claim-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.column {
+  display: grid;
+  gap: 20px;
+}
+
+@media (max-width: 960px) {
+  .claim-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 16px;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.story {
+  margin-top: 6px;
+  max-width: 75ch;
+}
+
+.document {
+  background: var(--inset);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.document + .document {
+  margin-top: 12px;
+}
+
+.document p:last-child {
+  margin-top: 6px;
+}
+
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.history li {
+  background: var(--inset);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.instructions {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.decision-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.payout {
+  font-size: 1.4rem;
+  font-weight: 500;
+}
+
+.section-ref {
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+.reason {
+  margin-top: 4px;
+}
+
+.payment {
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.sign-off {
+  margin-top: 16px;
+  background: var(--inset);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.handler-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 12px;
+  margin-top: 12px;
+}
+
+.handler-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.handler-form select,
+.handler-form textarea,
+.handler-form button {
+  font: inherit;
+  font-size: 0.95rem;
+  border-radius: 999px;
+  padding: 7px 14px;
+  border: none;
+}
+
+.handler-form textarea {
+  border-radius: 12px;
+  resize: vertical;
+  color: var(--ink);
+}
+
+.handler-form.feedback-form select,
+.handler-form.feedback-form textarea {
+  background: var(--inset);
+}
+
+.feedback-text {
+  flex-basis: 100%;
+}
+
+.handler-form select {
+  background: var(--panel);
+  color: var(--ink);
+  min-width: 200px;
+}
+
+.handler-form button {
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.handler-form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.form-error {
+  flex-basis: 100%;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--raspberry) 20%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.runs {
+  display: grid;
+  gap: 16px;
+}
+
+.runs h3 {
+  margin-bottom: 8px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.step-time {
+  white-space: nowrap;
+}
+
+.step-label {
+  font-weight: 600;
+}
+
+.step code {
+  overflow-wrap: anywhere;
+}
+
+.step summary {
+  cursor: pointer;
+}
+
+.step-result {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+.step details[open] summary code {
+  display: none;
+}
+
+.run {
+  margin-bottom: 20px;
+}

@@ -1,11 +1,13 @@
 """The UnderCover backend."""
 
+import asyncio
 import json
-from collections.abc import AsyncGenerator, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
+from weakref import WeakKeyDictionary
 
 from fastapi import (
     APIRouter,
@@ -15,12 +17,14 @@ from fastapi import (
     HTTPException,
     Request,
 )
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
 
 from backend import agent_client
 from backend.database import (
+    MAX_CONNECTIONS,
     answer_key,
     claim_view,
     claims,
@@ -118,11 +122,34 @@ async def refuse_invalid_request(
     return JSONResponse({"detail": detail}, status_code=422)
 
 
-def database() -> Iterator[Connection]:
+GATES: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    WeakKeyDictionary()
+)
+
+
+def connection_gate() -> asyncio.Semaphore:
+    """Return the server's gate to its connections, one per event loop.
+
+    A request waits at the gate without holding one of the server's threads, so
+    the requests that hold the connections always have a thread to finish on.
+    Waiting inside the pool instead held a thread each, and with more claim
+    agents than threads every thread waited and nothing finished.
+    """
+    loop = asyncio.get_running_loop()
+    if loop not in GATES:
+        GATES[loop] = asyncio.Semaphore(MAX_CONNECTIONS)
+    return GATES[loop]
+
+
+async def database() -> AsyncIterator[Connection]:
     """Open the database for one request and commit if the request succeeds."""
-    with engine().connect() as connection:
-        yield connection
-        connection.commit()
+    async with connection_gate():
+        connection = await run_in_threadpool(engine().connect)
+        try:
+            yield connection
+            await run_in_threadpool(connection.commit)
+        finally:
+            await run_in_threadpool(connection.close)
 
 
 Database = Annotated[Connection, Depends(database)]

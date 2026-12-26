@@ -20,13 +20,13 @@ Simple means easy to read and change, not the fewest lines today. Code that pass
    - `agent/graph.py`: the claim agent as a LangGraph graph, its state, nodes and edges, which take the place of the claim agent's middleware
    - `agent/checkpoints.py`: where the graph saves its progress
    - `agent/tracing.py`: tracing in Langfuse
-   - `agent/harness.py`: running the claim graph on one claim, retries and the checks
-   - `agent/orchestrator.py`: running the queue agent over the queue
+   - `agent/harness.py`: running the claim graph on one claim, the one place the dispatcher touches the claim agent
+   - `agent/dispatcher.py`: the dispatcher, a graph with no model that works a dispatch or an evaluation with up to N claim agents at once
    - `agent/claims.py`: UnderCover's rules that the harness and tools apply
    - `agent/service.py`: the agent's web service, its entry point for the backend
 
    Tools share state through LangChain's runtime context (`create_agent(..., context_schema=...)` and a `runtime: ToolRuntime[...]` argument), never through closures or module globals. A tool that acts on one claim takes the claim from its context, not from the model.
-10. **Use the framework first.** Before writing harness machinery, check whether LangChain or FastAPI already has it, such as middleware for tool errors or a runtime context for shared state.
+10. **Use the framework first.** Before writing harness machinery, check whether LangChain, LangGraph or FastAPI already has it, such as `ToolNode`'s error handling for tool errors, a runtime context for shared state, `Send` and `max_concurrency` for working claims in parallel, or a node's `RetryPolicy` and `error_handler` for retries.
 
 ## The API
 
@@ -34,8 +34,8 @@ Simple means easy to read and change, not the fewest lines today. Code that pass
 
 ## Naming
 
-12. **A name says what a thing is.** A tool is named for what it does for the model, after its backend operation where there is one. A harness function says what it runs, such as `run_claim_agent` or `run_orchestrator`. A tool and a function never share a name.
+12. **A name says what a thing is.** A tool is named for what it does for the model, after its backend operation where there is one. A harness function says what it runs, such as `run_claim` or `run_dispatch`. A tool and a function never share a name.
 
 ## Instructions for agents
 
-13. **Give an agent a goal, not a script.** Instructions say what the agent is for, what a good result looks like, the rules it must follow and what the system enforces. They don't list steps or the order in which to call tools: if the work is a fixed sequence, write it as code. Rules that must hold, such as a cap or a sign-off, are enforced in code, and the instructions only explain them.
+13. **Give an agent a goal, not a script.** Instructions say what the agent is for, what a good result looks like, the rules it must follow and what the system enforces. They don't list steps or the order in which to call tools: if the work is a fixed sequence, write it as code. Rules that must hold, such as a sign-off, are enforced in code, and the instructions only explain them. A fixed rule that needs no judgment, such as which claim a dispatch works next, is code with no model at all.

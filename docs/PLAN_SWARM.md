@@ -325,21 +325,30 @@ Builds `/scoreboard` and `/scoreboard/:runId`, the nav link, and the copy's clai
 
 Runs the brief's live checks after one `npm run seed`, with `npm run dev` and the default model, through the Playwright MCP server. Then it brings the docs up to date.
 
-- [ ] **Stop partway.** A dispatch at N=3 is started on the dashboard and stopped partway with `kill -9` on every process listening on port 8002 (`lsof -ti tcp:8002`). That makes `npm run dev` stop the others. Then `npm run dev` starts again.
-- [ ] **N=25.** A dispatch then carries on the claims left in progress as the same attempts, with unchanged attempt counts and threads and one decision each. It works the rest 25 at once, as the claims' start times show.
-- [ ] **Time.** The N=25 run takes well under the sum of its claims' times. Each claim worked from the start takes about as long as the claims did at N=3, or I report where the time goes, keeping to 4 connections.
-- [ ] **Sign-off.** Claims held for sign-off wait, and a sign-off still pays within five seconds.
-- [ ] **Connections.** No claim fails for want of a database connection. During the dispatch, `pg_stat_activity` shows 12 or fewer connections whose user is postgres, through the Supabase MCP server.
-- [ ] **Evaluations.** An evaluation of the evaluation set at N=25, and one of the held-out set's five tiny claims at N=5, appear on the scoreboard with every measure. The queue page's counts are the same before and after.
-- [ ] **Langfuse.** Through Langfuse's v2 observations API, the N=25 dispatch's claims are found together by its tag.
-- [ ] **Docs.** These describe the product as it now is:
+- [x] **Stop partway.** A dispatch at N=3 is started on the dashboard and stopped partway with `kill -9` on every process listening on port 8002 (`lsof -ti tcp:8002`). That makes `npm run dev` stop the others. Then `npm run dev` starts again.
+- [x] **N=25.** A dispatch then carries on the claims left in progress as the same attempts, with unchanged attempt counts and threads and one decision each. It works the rest 25 at once, as the claims' start times show.
+- [x] **Time.** The N=25 run takes well under the sum of its claims' times. Each claim worked from the start takes about as long as the claims did at N=3, or I report where the time goes, keeping to 4 connections.
+- [x] **Sign-off.** Claims held for sign-off wait, and a sign-off still pays within five seconds.
+- [x] **Connections.** No claim fails for want of a database connection. During the dispatch, `pg_stat_activity` shows 12 or fewer connections whose user is postgres, through the Supabase MCP server.
+- [x] **Evaluations.** An evaluation of the evaluation set at N=25, and one of the held-out set's five tiny claims at N=5, appear on the scoreboard with every measure. The queue page's counts are the same before and after.
+- [x] **Langfuse.** Through Langfuse's v2 observations API, the N=25 dispatch's claims are found together by its tag.
+- [x] **Docs.** These describe the product as it now is:
   - `docs/SPEC.md`: working the queue, and what the team needs to see. Its Rules are unchanged
   - `docs/TECH_STACK.md`
   - `docs/PROCESS.md`: these runs replace the five-claim cap
   - `docs/CODE_STANDARDS.md`: rules 9, 10 and 13
   - `docs/STATUS.md`
-- [ ] Review checklist passed on the whole build's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Review checklist passed on the whole build's diff
+- [x] `npm run check` is green with `.env` moved out of the way
+
+## What the build found
+
+- **LangGraph 1.2.12's `error_handler` didn't catch an error when claims worked in parallel**: the handler ran, then the error stopped the graph anyway. LangGraph 1.3.6 fixes it, so the project now uses 1.3.6, and the dispatcher keeps the brief's `RetryPolicy` and `error_handler`.
+- **The backend deadlocked on the first N=25 dispatch.** Every one of FastAPI's 40 threads was waiting in SQLAlchemy's pool for one of 4 connections, so the 4 requests holding them never got a thread to finish on. A request now waits at an async gate sized to the pool, without holding a thread, and a test holds 60 requests at once to 4 connections. Supabase was seeded a second time so the live runs could start clean, so "after one `npm run seed`" holds only from that second seed.
+- **The Playwright MCP server wasn't set up**, so the browser checks were driven with the Playwright library from scripts.
+- **Time per claim at N=25** was 109 seconds against 33 at N=3. The model wasn't the cause: model calls took less time per claim at N=25. The time went to waiting for the 4 backend and 4 checkpointer connections, each request costing several 24 ms round trips to Supabase, with the dispatch panel's 1.8-second request polled every 2 seconds. The limit stayed at 4.
+- **Run ids start again after a reseed**, so a Langfuse tag such as `dispatch-2` can match two runs; the check filtered by the dispatch's start time.
+- **The run tag** is `dispatch-<id>` or `evaluation-<id>`, as planned. The harness takes the claim, the run, the agent number and the tag (`run_claim(claim_id, run_id, agent, run_tag)`).
 
 ## Risks I'll watch
 

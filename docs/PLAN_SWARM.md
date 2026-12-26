@@ -227,21 +227,21 @@ Each evaluation records its set, whether it was tiny, N, the model and the reaso
 
 Builds the new default model, `provider.settings()`, the `model_calls` and `work` tables, `record_model_call`, `start_work` and `finish_work`, the recording in the graph and the harness, and `cost` and `seconds` on `get_claim`.
 
-- [ ] Provider tests:
+- [x] Provider tests:
   - the default is `openai/gpt-6-luna` with `reasoning_effort="low"`
   - with `MODEL_NAME` set, the model is that one with no reasoning effort, and `settings()` reports the effort as `"none"`
-- [ ] Backend tests:
+- [x] Backend tests:
   - a model call and a work span are recorded with their run, or with none when `run_id` is 0
   - the inputs are validated: tokens 0 or more, cost finite and 0 or more, model name at most 200 characters, and unknown fields refused
   - `finish_work` twice gets a 409
   - `get_claim` totals cost and seconds across runs
-- [ ] Stub-model tests:
+- [x] Stub-model tests:
   - each model reply's tokens and cost, from `usage_metadata` and `token_usage.cost`, are recorded with the claim, its thread and its run
   - a claim that waits for a sign-off records two work spans, before and after, and their total leaves out the wait
   - a failed run still records its work span
-- [ ] The API-rules test passes with the new operations
-- [ ] Review checklist from `docs/PROCESS.md` passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] The API-rules test passes with the new operations
+- [x] Review checklist from `docs/PROCESS.md` passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 2: the dispatcher in place of the queue agent
 

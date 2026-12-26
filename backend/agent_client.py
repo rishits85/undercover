@@ -43,6 +43,12 @@ def start_dispatch(concurrency: int) -> None:
     start_run("/api/dispatches", {"concurrency": concurrency})
 
 
+def start_evaluation(labelled_set: str, tiny: bool, concurrency: int) -> None:
+    """Ask the agent service to start an evaluation on a labelled set."""
+    body = {"labelled_set": labelled_set, "tiny": tiny, "concurrency": concurrency}
+    start_run("/api/evaluations", body)
+
+
 def resume_claim(claim_id: str) -> None:
     """Ask the agent to pick a signed-off claim back up.
 

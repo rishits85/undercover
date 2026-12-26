@@ -21,6 +21,7 @@ from sqlalchemy import Connection, RowMapping, delete, func, insert, select, upd
 
 from backend import agent_client
 from backend.database import (
+    answer_key,
     claim_view,
     claims,
     customers,
@@ -28,6 +29,7 @@ from backend.database import (
     engine,
     feedback,
     handlers,
+    held_out_claims,
     is_seeded,
     model_calls,
     payments,
@@ -46,12 +48,16 @@ from backend.models import (
     ClaimId,
     ClaimSummary,
     CreateDispatchRequest,
+    CreateEvaluationRequest,
     CustomerId,
     Decision,
     DecisionRequest,
     DispatchRequest,
     DocumentName,
     EarlierDecision,
+    Evaluation,
+    EvaluationClaim,
+    EvaluationRequest,
     FailRequest,
     Feedback,
     FinishRunRequest,
@@ -84,6 +90,7 @@ from backend.models import (
     WorkRequest,
 )
 from backend.payout import work_out_payout
+from backend.scoring import Answer, Scored, is_right, measure, mistake_cost
 from backend.summary import build_summary
 
 HERE = Path(__file__).parent
@@ -298,6 +305,8 @@ def to_claim(db: Connection, row: RowMapping) -> Claim:
             "failure": row["failure"],
             "customer_name": row["customer_name"],
             "thread_id": row["thread_id"],
+            "evaluation_id": row["evaluation_id"],
+            "copy_of": row["copy_of"],
             "sent_back": is_sent_back(row),
             "decision": decision,
             "payment": to_payment(row),
@@ -332,8 +341,16 @@ def health() -> dict[str, str]:
 
 @router.get("/claims", operation_id="list_claims")
 def list_claims(db: Database) -> list[ClaimSummary]:
-    """List every claim in the queue, in id order."""
-    rows = db.execute(claim_view.order_by(claims.c.claim_id)).mappings().all()
+    """List every claim in the queue, in id order, leaving out evaluation copies."""
+    rows = (
+        db.execute(
+            claim_view.where(claims.c.evaluation_id.is_(None)).order_by(
+                claims.c.claim_id
+            )
+        )
+        .mappings()
+        .all()
+    )
     worked_by = workers(db)
     return [to_summary(row, worked_by.get(row["claim_id"])) for row in rows]
 
@@ -702,6 +719,16 @@ def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim
     return to_claim(db, find_claim(db, claim_id))
 
 
+def refuse_a_copy(claim: RowMapping) -> None:
+    """Refuse a handler's action on an evaluation's copy, which nobody handles."""
+    if claim["evaluation_id"] is not None:
+        raise HTTPException(
+            409,
+            f"Claim {claim['claim_id']} is a copy in evaluation"
+            f" {claim['evaluation_id']}, which nobody signs off or sends back",
+        )
+
+
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(
     claim_id: ClaimId,
@@ -711,6 +738,7 @@ def sign_off_claim(
 ) -> Claim:
     """Sign off a held payout as a handler, so the agent picks the claim up and pays."""
     claim = find_claim(db, claim_id)
+    refuse_a_copy(claim)
     if claim["status"] != "waiting_for_sign_off":
         raise HTTPException(409, f"Claim {claim_id} is not waiting for sign-off")
     handler = find_handler(db, request.handler_id)
@@ -736,7 +764,9 @@ def sign_off_claim(
 @router.post("/claims/{claim_id}/rerun", operation_id="request_rerun")
 def request_rerun(claim_id: ClaimId, request: RerunRequest, db: Database) -> Claim:
     """Send a decided claim back to the queue with a handler's feedback."""
-    if find_claim(db, claim_id)["status"] not in ("decided", "waiting_for_sign_off"):
+    claim = find_claim(db, claim_id)
+    refuse_a_copy(claim)
+    if claim["status"] not in ("decided", "waiting_for_sign_off"):
         raise HTTPException(409, f"Claim {claim_id} has not been decided")
     handler = find_handler(db, request.handler_id)
     db.execute(
@@ -880,6 +910,140 @@ def finish_run(run_id: RunId, request: FinishRunRequest, db: Database) -> Run:
     return find_run(db, run_id)
 
 
+@router.get("/runs/{run_id}", operation_id="get_run")
+def get_run(run_id: RunId, db: Database) -> Run:
+    """Get a dispatch or evaluation with its claims, cost and time."""
+    return find_run(db, run_id)
+
+
+def copy_id(run_id: int, claim_id: str) -> str:
+    """Name an evaluation's copy of a claim, such as CLM-701001 for CLM-1001."""
+    return f"CLM-{run_id}{int(claim_id.removeprefix('CLM-')):05d}"
+
+
+def labelled_records(db: Connection, labelled_set: str, tiny: bool) -> list[dict]:
+    """Return the records of a labelled set's claims, or just its tiny ones."""
+    chosen = select(answer_key.c.claim_id).where(
+        answer_key.c.labelled_set == labelled_set
+    )
+    if tiny:
+        chosen = chosen.where(answer_key.c.tiny)
+    source = claims if labelled_set == "evaluation" else held_out_claims
+    rows = db.execute(
+        select(source.c.record)
+        .where(source.c.claim_id.in_(chosen))
+        .order_by(source.c.claim_id)
+    ).scalars()
+    return [json.loads(record) for record in rows]
+
+
+@router.post("/evaluations", operation_id="create_evaluation")
+def create_evaluation(request: CreateEvaluationRequest, db: Database) -> Run:
+    """Create an evaluation on a labelled set, with a waiting copy of each claim."""
+    run_id = db.execute(
+        insert(runs)
+        .values(
+            kind="evaluation",
+            concurrency=request.concurrency,
+            model=request.model,
+            reasoning_effort=request.reasoning_effort,
+            labelled_set=request.labelled_set,
+            tiny=request.tiny,
+            status="running",
+            started_at=precise_now(),
+        )
+        .returning(runs.c.run_id)
+    ).scalar_one()
+    records = labelled_records(db, request.labelled_set, request.tiny)
+    copies = [
+        record | {"claim_id": copy_id(run_id, record["claim_id"])} for record in records
+    ]
+    db.execute(
+        insert(claims),
+        [
+            {
+                "claim_id": copy["claim_id"],
+                "customer_id": copy["customer_id"],
+                "record": json.dumps(copy),
+                "status": "waiting",
+                "failures": 0,
+                "evaluation_id": run_id,
+                "copy_of": record["claim_id"],
+            }
+            for copy, record in zip(copies, records, strict=True)
+        ],
+    )
+    db.execute(
+        insert(run_claims),
+        [
+            {"run_id": run_id, "claim_id": copy["claim_id"], "position": i}
+            for i, copy in enumerate(copies)
+        ],
+    )
+    return find_run(db, run_id)
+
+
+def to_evaluation(db: Connection, run: Run) -> Evaluation:
+    """Score an evaluation's copies against the handlers' decisions."""
+    rows = db.execute(
+        select(
+            claims.c.claim_id,
+            claims.c.copy_of,
+            answer_key.c.decision.label("handler_decision"),
+            answer_key.c.payout.label("handler_payout"),
+            decisions.c.reason.label("agent_reason"),
+        )
+        .join(answer_key, answer_key.c.claim_id == claims.c.copy_of)
+        .outerjoin(decisions, decisions.c.decision_id == claims.c.decision_id)
+        .where(claims.c.evaluation_id == run.run_id)
+    ).mappings()
+    by_copy = {row["claim_id"]: row for row in rows}
+    found, scored = [], []
+    for claim in run.claims:
+        key = by_copy[claim.claim_id]
+        agent = Answer(claim.decision or "refer", claim.payout or 0.0)
+        handler = Answer(key["handler_decision"], key["handler_payout"])
+        scored.append(Scored(agent, handler, claim.cost, claim.seconds))
+        found.append(
+            EvaluationClaim(
+                claim_id=claim.claim_id,
+                copy_of=key["copy_of"],
+                summary=claim.summary,
+                status=claim.status,
+                handler_decision=key["handler_decision"],
+                handler_payout=key["handler_payout"],
+                agent_decision=agent.decision,
+                agent_payout=agent.payout,
+                reason=key["agent_reason"],
+                right=is_right(agent, handler),
+                mistake_cost=mistake_cost(agent, handler),
+                cost=claim.cost,
+                seconds=claim.seconds,
+            )
+        )
+    return Evaluation(run=run, measures=measure(scored, run.seconds), claims=found)
+
+
+@router.get("/evaluations", operation_id="list_evaluations")
+def list_evaluations(db: Database) -> list[Evaluation]:
+    """List the evaluations, newest first, each scored with its measures."""
+    run_ids = db.execute(
+        select(runs.c.run_id)
+        .where(runs.c.kind == "evaluation")
+        .order_by(runs.c.run_id.desc())
+    ).scalars()
+    return [to_evaluation(db, find_run(db, run_id)) for run_id in list(run_ids)]
+
+
+@router.get("/evaluations/{run_id}", operation_id="get_evaluation")
+def get_evaluation(run_id: RunId, db: Database) -> Evaluation:
+    """Get one evaluation's claims beside the handlers' decisions, with its measures."""
+    run = find_run(db, run_id)
+    if run.kind != "evaluation":
+        raise HTTPException(404, f"Evaluation {run_id} not found")
+    return to_evaluation(db, run)
+
+
 SERVICE_NOT_RUNNING = (
     "The agent's service isn't running. Start it with npm run dev, then try again."
 )
@@ -901,6 +1065,16 @@ def request_dispatch(request: DispatchRequest) -> dict[str, str]:
     """Ask the agent's service to start a dispatch with N claim agents at once."""
     return ask_the_agent_to_start(
         lambda: agent_client.start_dispatch(request.concurrency)
+    )
+
+
+@router.post("/evaluation-requests", operation_id="request_evaluation", status_code=202)
+def request_evaluation(request: EvaluationRequest) -> dict[str, str]:
+    """Ask the agent's service to start an evaluation on a labelled set."""
+    return ask_the_agent_to_start(
+        lambda: agent_client.start_evaluation(
+            request.labelled_set, request.tiny, request.concurrency
+        )
     )
 
 

@@ -14,7 +14,7 @@ import threading
 import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field
@@ -31,6 +31,14 @@ log = logging.getLogger("uvicorn.error")
 class StartDispatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    concurrency: int = Field(ge=1, le=25, description="Claim agents at once")
+
+
+class StartEvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    labelled_set: Literal["evaluation", "held_out"]
+    tiny: bool = Field(description="Just the set's five tiny claims")
     concurrency: int = Field(ge=1, le=25, description="Claim agents at once")
 
 
@@ -116,6 +124,20 @@ def start_dispatch(
 ) -> dict[str, str]:
     """Start a dispatch of the queue with up to N claim agents at once."""
     start_alone(background_tasks, lambda: dispatcher.run_dispatch(request.concurrency))
+    return {"status": "accepted"}
+
+
+@router.post("/evaluations", operation_id="start_evaluation", status_code=202)
+def start_evaluation(
+    request: StartEvaluationRequest, background_tasks: BackgroundTasks
+) -> dict[str, str]:
+    """Start an evaluation on a labelled set with up to N claim agents at once."""
+    start_alone(
+        background_tasks,
+        lambda: dispatcher.run_evaluation(
+            request.labelled_set, request.tiny, request.concurrency
+        ),
+    )
     return {"status": "accepted"}
 
 

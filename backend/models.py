@@ -124,6 +124,8 @@ class Claim(BaseModel):
     status: Status
     failure: str | None
     sent_back: bool
+    evaluation_id: int | None = Field(description="The evaluation it is a copy in")
+    copy_of: str | None = Field(description="The claim it is a copy of")
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None
@@ -336,6 +338,49 @@ class CreateDispatchRequest(RequestBody):
 
 class DispatchRequest(RequestBody):
     concurrency: Concurrency
+
+
+class EvaluationRequest(RequestBody):
+    labelled_set: LabelledSet
+    tiny: bool = Field(description="Just the set's five tiny claims")
+    concurrency: Concurrency
+
+
+class CreateEvaluationRequest(EvaluationRequest):
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class Measures(BaseModel):
+    decision_accuracy: float
+    accuracy: float
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+    run_seconds: float
+
+
+class EvaluationClaim(BaseModel):
+    claim_id: str
+    copy_of: str
+    summary: str
+    status: Status
+    handler_decision: DecisionKind
+    handler_payout: float
+    agent_decision: DecisionKind = Field(description="Refer when it didn't decide")
+    agent_payout: float
+    reason: str | None
+    right: bool
+    mistake_cost: float
+    cost: float
+    seconds: float
+
+
+class Evaluation(BaseModel):
+    run: Run
+    measures: Measures
+    claims: list[EvaluationClaim]
 
 
 class RunClaimsRequest(RequestBody):

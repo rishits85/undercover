@@ -291,20 +291,20 @@ Builds `start_dispatch` in the service, with the run lock and the stop at startu
 
 Builds the `held_out_claims` and `answer_key` tables, `create_evaluation`, the copies and the refusals on them, `get_evaluation_claims`, `start_evaluation` and `request_evaluation`, `run_evaluation`, the handling of held copies, and `backend/scoring.py` with `get_evaluation` and `list_evaluations`.
 
-- [ ] Backend tests:
+- [x] Backend tests:
   - creating an evaluation of each set, whole and tiny, makes the right copies with new ids written into their records
   - `list_claims` and the queue's counts are the same before and after
   - `get_claim` on a copy holds nothing from the handlers' decisions: none of the answer key's reasons, references or payouts appear in its JSON
   - a sign-off and a send-back on a copy get 409
-- [ ] Scoring test: a hand-made evaluation of five copies, with decisions chosen to cover each kind of mistake and a copy with no decision, gives measures matching ones worked out by hand in the test
-- [ ] Stub-model tests:
+- [x] Scoring test: a hand-made evaluation of five copies, with decisions chosen to cover each kind of mistake and a copy with no decision, gives measures matching ones worked out by hand in the test
+- [x] Stub-model tests:
   - an evaluation runs through the same dispatcher, and its claims carry the tag `evaluation-<id>`
   - a copy held for sign-off counts as finished and its saved thread is gone from the saver
   - the queue is unchanged
   - an evaluation stopped partway shows as stopped
-- [ ] Service and backend tests: `start_evaluation` shares the one-run lock with `start_dispatch`, and `request_evaluation` passes the set, tiny and N on
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Service and backend tests: `start_evaluation` shares the one-run lock with `start_dispatch`, and `request_evaluation` passes the set, tiny and N on
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 5: the scoreboard
 

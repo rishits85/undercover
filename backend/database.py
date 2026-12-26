@@ -80,7 +80,10 @@ claims = Table(
     Column("decision_id", Integer),
     Column("failure", Text),
     Column("failures", Integer, nullable=False, default=0),
+    Column("evaluation_id", Integer),
+    Column("copy_of", String),
 )
+"""Every claim: the queue's, and each evaluation's copies, out of the queue."""
 decisions = Table(
     "decisions",
     metadata,
@@ -168,6 +171,25 @@ steps = Table(
     Column("created_at", String, nullable=False),
 )
 
+held_out_claims = Table(
+    "held_out_claims",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("customer_id", ForeignKey("customers.customer_id"), nullable=False),
+    Column("record", Text, nullable=False),
+)
+"""The held-out set's claims, which never join the queue."""
+answer_key = Table(
+    "answer_key",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("labelled_set", String, nullable=False),
+    Column("decision", String, nullable=False),
+    Column("payout", Float, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("tiny", Boolean, nullable=False),
+)
+"""The handlers' decisions on both labelled sets. Only scoring reads it."""
 model_calls = Table(
     "model_calls",
     metadata,
@@ -202,6 +224,8 @@ claim_view = select(
     claims.c.thread_id,
     claims.c.decision_id,
     claims.c.failure,
+    claims.c.evaluation_id,
+    claims.c.copy_of,
     customers.c.name.label("customer_name"),
     decisions.c.decision,
     decisions.c.payout,
@@ -291,12 +315,26 @@ def split_sections(text: str) -> list[tuple[int, str, str]]:
 
 
 def seed() -> dict[str, int]:
-    """Rebuild UnderCover's tables from data/ and count what they hold."""
+    """Rebuild UnderCover's tables from data/ and count what they hold.
+
+    The held-out claims and the handlers' decisions in data/evals/ go in tables
+    of their own: no claim operation reads them, and only scoring reads the
+    decisions.
+    """
     company = load("company.json")
     all_handlers = load("handlers.json")
     all_customers = load("customers.json")
     all_policies = load("policies.json")
     all_claims = load("claims.json")
+    held_out = load("evals/held_out_claims.json")
+    key = [
+        (labelled_set, decision)
+        for labelled_set, name in (
+            ("evaluation", "evals/decisions.json"),
+            ("held_out", "evals/held_out_decisions.json"),
+        )
+        for decision in load(name)
+    ]
     wording = (DATA / "policy_wording.md").read_text(encoding="utf-8")
     manual = (DATA / "claims_manual.md").read_text(encoding="utf-8")
     database = engine()
@@ -356,6 +394,31 @@ def seed() -> dict[str, int]:
                     "failures": 0,
                 }
                 for c in all_claims
+            ],
+        )
+        db.execute(
+            insert(held_out_claims),
+            [
+                {
+                    "claim_id": c["claim_id"],
+                    "customer_id": c["customer_id"],
+                    "record": json.dumps(c),
+                }
+                for c in held_out
+            ],
+        )
+        db.execute(
+            insert(answer_key),
+            [
+                {
+                    "claim_id": d["claim_id"],
+                    "labelled_set": labelled_set,
+                    "decision": d["decision"],
+                    "payout": d["payout"],
+                    "reason": d["reason"],
+                    "tiny": d["tiny"],
+                }
+                for labelled_set, d in key
             ],
         )
     return {

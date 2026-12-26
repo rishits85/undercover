@@ -125,6 +125,24 @@ def create_dispatch(
     return call("POST", "/dispatches", body)
 
 
+def create_evaluation(
+    labelled_set: str, tiny: bool, concurrency: int, settings: tuple[str, str]
+) -> dict[str, Any]:
+    model, reasoning_effort = settings
+    body = {
+        "labelled_set": labelled_set,
+        "tiny": tiny,
+        "concurrency": concurrency,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+    }
+    return call("POST", "/evaluations", body)
+
+
+def get_run(run_id: int) -> dict[str, Any]:
+    return call("GET", f"/runs/{run_id}")
+
+
 def add_run_claims(run_id: int, claim_ids: list[str]) -> dict[str, Any]:
     return call("PUT", f"/runs/{run_id}/claims", {"claim_ids": claim_ids})
 

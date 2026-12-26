@@ -34,6 +34,9 @@ RETRY_POLICY = RetryPolicy(
 )
 
 
+TO_WORK = ("waiting", "failed", "in_progress")
+
+
 class Dispatch(TypedDict):
     """What the dispatcher keeps for one run."""
 
@@ -66,7 +69,16 @@ class Agents:
 
 
 def list_claims(state: Dispatch):
-    """Choose the claims to work, and record them with the run."""
+    """Choose the claims to work, and record a dispatch's with the run.
+
+    A dispatch works the queue's claims. An evaluation works its own copies, which
+    the backend made when it created the evaluation.
+    """
+    if state["kind"] == "evaluation":
+        run = api.get_run(state["run_id"])
+        return {
+            "claims": [c["claim_id"] for c in run["claims"] if c["status"] in TO_WORK]
+        }
     chosen = claims.claims_to_dispatch()
     api.add_run_claims(state["run_id"], chosen)
     return {"claims": chosen}
@@ -126,14 +138,12 @@ def build_dispatcher():
     return builder.compile()
 
 
-def run_dispatch(concurrency: int) -> int:
-    """Dispatch the queue with up to concurrency claim agents at once."""
-    model, effort = provider.settings()
-    run_id = api.create_dispatch(concurrency, model, effort)["run_id"]
+def work_run(run_id: int, kind: str, concurrency: int) -> int:
+    """Work a run's claims with up to concurrency claim agents, then finish it."""
     status = "stopped"
     try:
         build_dispatcher().invoke(
-            {"run_id": run_id, "kind": "dispatch", "claims": [], "results": []},
+            {"run_id": run_id, "kind": kind, "claims": [], "results": []},
             config={"max_concurrency": concurrency},
             context=Agents.numbered(concurrency),
         )
@@ -141,3 +151,16 @@ def run_dispatch(concurrency: int) -> int:
     finally:
         api.finish_run(run_id, status)
     return run_id
+
+
+def run_dispatch(concurrency: int) -> int:
+    """Dispatch the queue with up to concurrency claim agents at once."""
+    model, effort = provider.settings()
+    run_id = api.create_dispatch(concurrency, model, effort)["run_id"]
+    return work_run(run_id, "dispatch", concurrency)
+
+
+def run_evaluation(labelled_set: str, tiny: bool, concurrency: int) -> int:
+    """Evaluate the agent on copies of a labelled set's claims, by the dispatcher."""
+    run = api.create_evaluation(labelled_set, tiny, concurrency, provider.settings())
+    return work_run(run["run_id"], "evaluation", concurrency)

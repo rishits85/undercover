@@ -57,3 +57,15 @@ def test_a_service_that_isnt_running_is_named(monkeypatch, client):
 @pytest.mark.parametrize("body", [{"concurrency": 0}, {"concurrency": 26}, {}])
 def test_a_dispatch_request_needs_1_to_25_agents(client, body):
     assert client.post("/api/dispatch-requests", json=body).status_code == 422
+
+
+def test_an_evaluation_request_passes_the_set_tiny_and_n(monkeypatch, client):
+    sent = service(
+        monkeypatch, lambda request: httpx.Response(202, json={"status": "accepted"})
+    )
+    body = {"labelled_set": "held_out", "tiny": True, "concurrency": 5}
+    assert client.post("/api/evaluation-requests", json=body).status_code == 202
+    assert sent == [
+        ("/api/evaluations", '{"labelled_set":"held_out","tiny":true,"concurrency":5}')
+    ]
+    assert client.get("/api/evaluations").json() == []

@@ -92,6 +92,20 @@ def calculate_payout(
     return call("POST", f"/claims/{claim_id}/payout", body)
 
 
+def record_model_call(claim_id: str, model_call: dict[str, Any]) -> dict[str, Any]:
+    """Record one model call: run_id, model, input_tokens, output_tokens and cost."""
+    return call("POST", f"/claims/{claim_id}/model-calls", model_call)
+
+
+def start_work(claim_id: str, run_id: int, agent: int) -> dict[str, Any]:
+    body = {"run_id": run_id, "agent": agent}
+    return call("POST", f"/claims/{claim_id}/work", body)
+
+
+def finish_work(work_id: int) -> dict[str, Any]:
+    return call("POST", f"/work/{work_id}/finish")
+
+
 def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 

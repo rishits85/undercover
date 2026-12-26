@@ -43,23 +43,28 @@ def claim_graph(llm: BaseChatModel | None):
 
 
 def invoke_claim_graph(
-    claim_id: str, thread_id: str, payload: Any, llm: BaseChatModel | None
+    context: ClaimContext, thread_id: str, payload: Any, llm: BaseChatModel | None
 ) -> dict[str, Any]:
     """Run the claim graph on a thread, saving every step before the next.
 
+    The time it takes is recorded as one stretch of work, even when it fails.
     It runs in a fresh context, so each claim is a trace of its own in Langfuse,
-    in its session, even when the queue agent's work_claim tool runs it.
+    in its session, even when the dispatcher runs it.
     """
-    return contextvars.Context().run(
-        claim_graph(llm).invoke,
-        payload,
-        config={
-            "configurable": {"thread_id": thread_id},
-            **tracing.trace_config(claim_id, thread_id),
-        },
-        context=ClaimContext(claim_id),
-        durability="sync",
-    )
+    work_id = api.start_work(context.claim_id, context.run_id, context.agent)["work_id"]
+    try:
+        return contextvars.Context().run(
+            claim_graph(llm).invoke,
+            payload,
+            config={
+                "configurable": {"thread_id": thread_id},
+                **tracing.trace_config(context.claim_id, thread_id),
+            },
+            context=context,
+            durability="sync",
+        )
+    finally:
+        api.finish_work(work_id)
 
 
 def first_message(claim_id: str) -> dict[str, Any]:
@@ -77,14 +82,26 @@ def reply(state: dict[str, Any]) -> str:
 
 
 def run_claim_graph(
-    claim_id: str, thread_id: str, llm: BaseChatModel | None = None
+    claim_id: str,
+    thread_id: str,
+    llm: BaseChatModel | None = None,
+    *,
+    run_id: int = 0,
+    agent: int = 0,
 ) -> str:
     """Start a claim afresh on a new thread with the claim graph; return its line."""
     api.start_claim(claim_id, thread_id)
-    return reply(invoke_claim_graph(claim_id, thread_id, first_message(claim_id), llm))
+    context = ClaimContext(claim_id, run_id, agent)
+    return reply(invoke_claim_graph(context, thread_id, first_message(claim_id), llm))
 
 
-def carry_on_claim(claim_id: str, llm: BaseChatModel | None = None) -> str:
+def carry_on_claim(
+    claim_id: str,
+    llm: BaseChatModel | None = None,
+    *,
+    run_id: int = 0,
+    agent: int = 0,
+) -> str:
     """Carry on a claim's thread from its last saved step, on the same attempt."""
     claim = api.get_claim(claim_id)
     thread_id = claim["thread_id"]
@@ -99,7 +116,8 @@ def carry_on_claim(claim_id: str, llm: BaseChatModel | None = None) -> str:
         payload = Command(resume={"handler": signed_off_by})
     elif not snapshot.next:
         return ""
-    return reply(invoke_claim_graph(claim_id, thread_id, payload, llm))
+    context = ClaimContext(claim_id, run_id, agent)
+    return reply(invoke_claim_graph(context, thread_id, payload, llm))
 
 
 def sleep(seconds: float) -> None:

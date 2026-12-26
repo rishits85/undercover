@@ -24,6 +24,10 @@ Document = Literal["wording", "manual"]
 @dataclass(frozen=True)
 class ClaimContext:
     claim_id: str
+    run_id: int = 0
+    """The dispatch or evaluation working the claim, or 0 for none."""
+    agent: int = 0
+    """Which of the run's claim agents is working it, or 0 for none."""
 
 
 @dataclass

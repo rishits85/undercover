@@ -23,6 +23,7 @@ ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$")]
 PolicyId = Annotated[str, Path(pattern=r"^POL-\d+$")]
 CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
 RunId = Annotated[int, Path(ge=1)]
+WorkId = Annotated[int, Path(ge=1)]
 SectionNumber = Annotated[int, Path(ge=0)]
 HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
 Dollars = Annotated[float, Field(allow_inf_nan=False)]
@@ -126,6 +127,8 @@ class Claim(BaseModel):
     earlier_decisions: list[EarlierDecision]
     feedback: list[Feedback]
     reads: list[Read]
+    cost: float = Field(description="What the agent's model calls on it have cost")
+    seconds: float = Field(description="How long the agent has spent working it")
 
 
 class Trip(BaseModel):
@@ -318,3 +321,40 @@ class FinishRunRequest(RequestBody):
     summary: str = Field(
         min_length=1, max_length=4000, description="A short note for the handlers"
     )
+
+
+class ModelCallRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    model: str = Field(min_length=1, max_length=200)
+    input_tokens: int = Field(ge=0, le=10_000_000)
+    output_tokens: int = Field(ge=0, le=10_000_000)
+    cost: Dollars = Field(ge=0, description="What the call cost in US dollars")
+
+
+class ModelCall(BaseModel):
+    call_id: int
+    run_id: int | None
+    thread_id: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cost: float
+    created_at: str
+
+
+class WorkRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    agent: int = Field(
+        ge=0, le=25, description="The run's claim agent working it, or 0 for none"
+    )
+
+
+class Work(BaseModel):
+    work_id: int
+    claim_id: str
+    run_id: int | None
+    thread_id: str
+    agent: int
+    started_at: str
+    finished_at: str | None
+    seconds: float | None

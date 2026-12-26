@@ -29,6 +29,7 @@ from backend.database import (
     feedback,
     handlers,
     is_seeded,
+    model_calls,
     payments,
     policies,
     reads,
@@ -38,6 +39,7 @@ from backend.database import (
     settings,
     steps,
     todos,
+    work,
 )
 from backend.models import (
     Claim,
@@ -53,6 +55,8 @@ from backend.models import (
     FinishRunRequest,
     Handler,
     Instructions,
+    ModelCall,
+    ModelCallRequest,
     Payment,
     PaymentRequest,
     Payout,
@@ -74,6 +78,9 @@ from backend.models import (
     StepRequest,
     TodoItem,
     TodosRequest,
+    Work,
+    WorkId,
+    WorkRequest,
 )
 from backend.payout import work_out_payout
 
@@ -115,6 +122,19 @@ Database = Annotated[Connection, Depends(database)]
 def now() -> str:
     """Return the current time in UTC, to the second."""
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def precise_now() -> str:
+    """Return the current time in UTC, to the millisecond, for timing work."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def seconds_between(started_at: str, finished_at: str | None) -> float | None:
+    """Return the seconds from one time to another, or None if not finished."""
+    if finished_at is None:
+        return None
+    started = datetime.fromisoformat(started_at)
+    return round((datetime.fromisoformat(finished_at) - started).total_seconds(), 3)
 
 
 def dollars(amount: float) -> str:
@@ -213,6 +233,20 @@ def to_payment(row: RowMapping) -> Payment | None:
     )
 
 
+def work_seconds(db: Connection, condition) -> float:
+    """Total the finished work matching a condition, in seconds."""
+    rows = db.execute(select(work.c.started_at, work.c.finished_at).where(condition))
+    return round(sum(seconds_between(*row) or 0.0 for row in rows), 3)
+
+
+def model_cost(db: Connection, condition) -> float:
+    """Total the cost of the model calls matching a condition."""
+    total = db.execute(
+        select(func.coalesce(func.sum(model_calls.c.cost), 0.0)).where(condition)
+    ).scalar_one()
+    return round(total, 6)
+
+
 def to_claim(db: Connection, row: RowMapping) -> Claim:
     """Build a claim in full, with its decisions, payments and feedback."""
     decision = None
@@ -265,6 +299,8 @@ def to_claim(db: Connection, row: RowMapping) -> Claim:
                 Feedback(**{field: f[field] for field in Feedback.model_fields})
                 for f in claim_feedback
             ],
+            "cost": model_cost(db, model_calls.c.claim_id == row["claim_id"]),
+            "seconds": work_seconds(db, work.c.claim_id == row["claim_id"]),
         }
     )
 
@@ -478,6 +514,103 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
         failures=0,
     )
     return to_claim(db, find_claim(db, claim_id))
+
+
+def run_or_none(db: Connection, run_id: int) -> int | None:
+    """Return the run's id, or None for 0, raising a 404 for an unknown run."""
+    if run_id == 0:
+        return None
+    find_run(db, run_id)
+    return run_id
+
+
+def current_thread(db: Connection, claim_id: str) -> str:
+    """Return the thread the agent is working a claim on, or raise a 409."""
+    thread_id = find_claim(db, claim_id)["thread_id"]
+    if thread_id is None:
+        raise HTTPException(409, f"Claim {claim_id} has not been started")
+    return thread_id
+
+
+@router.post("/claims/{claim_id}/model-calls", operation_id="record_model_call")
+def record_model_call(
+    claim_id: ClaimId, request: ModelCallRequest, db: Database
+) -> ModelCall:
+    """Record one model call's tokens and cost on a claim, with its run."""
+    thread_id = current_thread(db, claim_id)
+    row = (
+        db.execute(
+            insert(model_calls)
+            .values(
+                claim_id=claim_id,
+                run_id=run_or_none(db, request.run_id),
+                thread_id=thread_id,
+                model=request.model,
+                input_tokens=request.input_tokens,
+                output_tokens=request.output_tokens,
+                cost=request.cost,
+                created_at=now(),
+            )
+            .returning(model_calls)
+        )
+        .mappings()
+        .one()
+    )
+    return ModelCall(**{field: row[field] for field in ModelCall.model_fields})
+
+
+def to_work(row: RowMapping) -> Work:
+    return Work(
+        **{field: row[field] for field in Work.model_fields if field != "seconds"},
+        seconds=seconds_between(row["started_at"], row["finished_at"]),
+    )
+
+
+@router.post("/claims/{claim_id}/work", operation_id="start_work")
+def start_work(claim_id: ClaimId, request: WorkRequest, db: Database) -> Work:
+    """Record that the agent has started a stretch of work on a claim."""
+    thread_id = current_thread(db, claim_id)
+    row = (
+        db.execute(
+            insert(work)
+            .values(
+                claim_id=claim_id,
+                run_id=run_or_none(db, request.run_id),
+                thread_id=thread_id,
+                agent=request.agent,
+                started_at=precise_now(),
+            )
+            .returning(work)
+        )
+        .mappings()
+        .one()
+    )
+    return to_work(row)
+
+
+@router.post("/work/{work_id}/finish", operation_id="finish_work")
+def finish_work(work_id: WorkId, db: Database) -> Work:
+    """Record that a stretch of the agent's work on a claim has ended."""
+    row = (
+        db.execute(select(work).where(work.c.work_id == work_id))
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise HTTPException(404, f"Work {work_id} not found")
+    if row["finished_at"] is not None:
+        raise HTTPException(409, f"Work {work_id} has already finished")
+    finished = (
+        db.execute(
+            update(work)
+            .where(work.c.work_id == work_id)
+            .values(finished_at=precise_now())
+            .returning(work)
+        )
+        .mappings()
+        .one()
+    )
+    return to_work(finished)
 
 
 @router.post("/claims/{claim_id}/payout", operation_id="calculate_payout")

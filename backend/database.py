@@ -160,6 +160,32 @@ steps = Table(
     Column("created_at", String, nullable=False),
 )
 
+model_calls = Table(
+    "model_calls",
+    metadata,
+    Column("call_id", Integer, primary_key=True, autoincrement=True),
+    Column("claim_id", ForeignKey("claims.claim_id"), nullable=False),
+    Column("run_id", ForeignKey("runs.run_id")),
+    Column("thread_id", String, nullable=False),
+    Column("model", String, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
+    Column("created_at", String, nullable=False),
+)
+work = Table(
+    "work",
+    metadata,
+    Column("work_id", Integer, primary_key=True, autoincrement=True),
+    Column("claim_id", ForeignKey("claims.claim_id"), nullable=False),
+    Column("run_id", ForeignKey("runs.run_id")),
+    Column("thread_id", String, nullable=False),
+    Column("agent", Integer, nullable=False),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String),
+)
+"""Each run of the claim graph on a claim: when it started and finished."""
+
 paid = payments.alias("paid")
 claim_view = select(
     claims.c.claim_id,

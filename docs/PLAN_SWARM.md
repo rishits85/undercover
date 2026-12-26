@@ -267,25 +267,25 @@ Builds `agent/dispatcher.py`, the new `harness.run_claim`, a saver per claim run
 
 Builds `start_dispatch` in the service, with the run lock and the stop at startup, `request_dispatch` in the backend, the dispatch panel, the Agent column, the claim-only instructions page and the end-to-end tests. `dev:agent` gains `--reload`.
 
-- [ ] Service tests:
+- [x] Service tests:
   - `start_dispatch` answers 202 and runs the dispatcher in the background
   - a second start while one is running gets 409
   - N outside 1 to 25 gets 422
   - at startup, a dispatch left running is marked stopped
-- [ ] Backend tests:
+- [x] Backend tests:
   - `request_dispatch` passes N to the service (a recorder stands in for it) and writes nothing first
   - the service's 409 is passed on
   - an unreachable service gets 503 with "The agent's service isn't running"
-- [ ] Vitest:
+- [x] Vitest:
   - the panel starts at 3, allows 1 to 25 and shows a refusal
   - it shows a dispatch's claims with their states and agent numbers, its model cost and time, and its summary when finished
   - the queue table shows the Agent column
   - the instructions page shows the claim instructions alone
-- [ ] e2e:
+- [x] e2e:
   - starting a dispatch at N=7 on the dashboard reaches the stand-in on port 8003 with `{"concurrency": 7}`
   - a dispatch played out through the API shows its claims, cost, time and summary in the panel
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 4: evaluations
 

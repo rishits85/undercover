@@ -220,6 +220,8 @@ export const api = {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
     }),
+  startDispatch: (concurrency: number) =>
+    post<{ status: string }>("/api/dispatch-requests", { concurrency }),
   listHandlers: () => request<Handler[]>("/api/handlers"),
   signOff: (claimId: string, handlerId: string) =>
     post<Claim>(`${claimPath(claimId)}/sign-off`, { handler_id: handlerId }),

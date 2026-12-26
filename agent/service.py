@@ -1,27 +1,64 @@
 """The agent's web service: its entry point beside `uv run -m agent`.
 
-The backend calls resume_claim once a handler's sign-off is saved, and the
-service carries the claim on from where its graph stopped, in the background,
-so the backend never waits for the payment. `npm run dev` starts it on port
-8002, the address the backend has in UNDERCOVER_AGENT. In the cloud the agent
-runs as a service like this, apart from the app.
+The backend calls it to start a dispatch, and to pick a claim back up once a
+handler's sign-off is saved. It answers at once and does the work in the
+background, so the backend never waits. Only one dispatch or evaluation runs at
+a time. When it starts, it marks any dispatch or evaluation still running as
+stopped, since a restart ended it. `npm run dev` starts it on port 8002, the
+address the backend has in UNDERCOVER_AGENT. In the cloud the agent runs as a
+service like this, apart from the app.
 """
 
-from collections.abc import AsyncGenerator
+import logging
+import threading
+import time
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, FastAPI, Path
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Path
+from pydantic import BaseModel, ConfigDict, Field
 
-from agent import api, checkpoints, claims, harness, tracing
+from agent import api, checkpoints, claims, dispatcher, harness, tracing
 
 ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$", max_length=20)]
+BACKEND_WAIT_SECONDS = 60
+ALREADY_RUNNING = "A dispatch or evaluation is already running"
+
+log = logging.getLogger("uvicorn.error")
+
+
+class StartDispatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    concurrency: int = Field(ge=1, le=25, description="Claim agents at once")
+
+
+class OneRun:
+    """Held while a dispatch or evaluation runs, so only one runs at a time."""
+
+    lock = threading.Lock()
+
+
+def stop_unfinished_runs() -> None:
+    """Mark runs a restart ended as stopped, waiting for the backend to start."""
+    for _ in range(BACKEND_WAIT_SECONDS):
+        try:
+            stopped = api.stop_unfinished_runs()
+        except api.Unreachable:
+            time.sleep(1)
+            continue
+        for run in stopped:
+            log.info("Marked %s %s as stopped", run["kind"], run["run_id"])
+        return
+    log.warning("The backend didn't answer, so no run was marked as stopped")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    """Open the saver once, for every claim the service carries on."""
+    """Open the saver once, and mark the runs a restart ended as stopped."""
     with checkpoints.open_saver():
+        threading.Thread(target=stop_unfinished_runs, daemon=True).start()
         yield
 
 
@@ -42,6 +79,22 @@ def carry_on(claim_id: str) -> None:
         tracing.flush_traces()
 
 
+def run_alone(work: Callable[[], object]) -> None:
+    """Do a run's work holding the one-run lock, then let it go."""
+    try:
+        work()
+    finally:
+        OneRun.lock.release()
+        tracing.flush_traces()
+
+
+def start_alone(background_tasks: BackgroundTasks, work: Callable[[], object]) -> None:
+    """Start a run in the background, or refuse with a 409 while one is running."""
+    if not OneRun.lock.acquire(blocking=False):
+        raise HTTPException(409, ALREADY_RUNNING)
+    background_tasks.add_task(run_alone, work)
+
+
 @router.get("/health", operation_id="health")
 def health() -> dict[str, str]:
     """Check that the agent service is running."""
@@ -54,6 +107,15 @@ def resume_claim(
 ) -> dict[str, str]:
     """Pick a claim back up from where it stopped, such as after a sign-off."""
     background_tasks.add_task(carry_on, claim_id)
+    return {"status": "accepted"}
+
+
+@router.post("/dispatches", operation_id="start_dispatch", status_code=202)
+def start_dispatch(
+    request: StartDispatchRequest, background_tasks: BackgroundTasks
+) -> dict[str, str]:
+    """Start a dispatch of the queue with up to N claim agents at once."""
+    start_alone(background_tasks, lambda: dispatcher.run_dispatch(request.concurrency))
     return {"status": "accepted"}
 
 

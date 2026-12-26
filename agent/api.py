@@ -8,6 +8,10 @@ import httpx
 DEFAULT_URL = "http://127.0.0.1:8000"
 
 
+Unreachable = httpx.TransportError
+"""The backend couldn't be reached, as before it has started."""
+
+
 class BackendError(Exception):
     """The backend refused a request."""
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { send } from "./api";
+import { agentStarts, send } from "./api";
 
 // The test stands in for the agent's service and the dispatcher, calling the
 // API as they do.
@@ -63,6 +63,24 @@ test("the queue shows a dispatch's claims, agents, cost and summary", async ({
 
   const queueRow = page.getByRole("row", { name: /CLM-1004 Danielle/ });
   await expect(queueRow.getByText(`Dispatch ${runId}, agent 2`)).toBeVisible();
+});
+
+test("starting a dispatch on the dashboard reaches the agent's service with N", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const panel = page.getByLabel("Dispatch");
+  await panel
+    .getByRole("spinbutton", { name: "Claim agents at once" })
+    .fill("7");
+  await panel.getByRole("button", { name: "Start a dispatch" }).click();
+  await expect(
+    panel.getByText("Starting with 7 claim agents at once."),
+  ).toBeVisible();
+  await expect
+    .poll(() => agentStarts(request))
+    .toContainEqual({ path: "/api/dispatches", body: { concurrency: 7 } });
 });
 
 test("a claim that failed twice needs a handler", async ({ page, request }) => {

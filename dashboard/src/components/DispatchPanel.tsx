@@ -3,13 +3,19 @@ import { api, type Run } from "../api";
 import { duration, modelCost, money } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
 import { DecisionChip, RunChip, StatusChip } from "./Chips";
+import { StartForm } from "./StartForm";
 
 export function DispatchPanel() {
-  const { data: run } = useLoad(api.getLatestDispatch, REFRESH_MS);
+  const { data: run, reload } = useLoad(api.getLatestDispatch, REFRESH_MS);
 
   return (
     <section className="panel run" aria-labelledby="run-title">
       <h2 id="run-title">Dispatch</h2>
+      <StartForm
+        label="Start a dispatch"
+        start={api.startDispatch}
+        onStarted={reload}
+      />
       {run ? (
         <DispatchDetails run={run} />
       ) : (

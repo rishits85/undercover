@@ -61,4 +61,69 @@ def test_every_operation_follows_the_api_rules(agent):
             assert operation.get("description"), name
             assert "\n" not in operation["description"], name
             assert all(p["required"] for p in operation.get("parameters", [])), name
-            assert "requestBody" not in operation, name
+            if "requestBody" in operation:
+                body = operation["requestBody"]
+                assert body["required"], name
+                ref = body["content"]["application/json"]["schema"]["$ref"]
+                model = schema["components"]["schemas"][ref.split("/")[-1]]
+                assert set(model["properties"]) == set(model["required"]), name
+
+
+def test_a_dispatch_starts_in_the_background(monkeypatch, agent):
+    started = []
+    monkeypatch.setattr(service.dispatcher, "run_dispatch", started.append)
+    response = agent.post("/api/dispatches", json={"concurrency": 7})
+    assert response.status_code == 202
+    assert started == [7]
+    assert not service.OneRun.lock.locked()
+
+
+def test_a_second_start_is_refused_while_one_runs(monkeypatch, agent):
+    started = []
+    monkeypatch.setattr(service.dispatcher, "run_dispatch", started.append)
+    service.OneRun.lock.acquire()
+    try:
+        response = agent.post("/api/dispatches", json={"concurrency": 3})
+    finally:
+        service.OneRun.lock.release()
+    assert response.status_code == 409
+    assert response.json()["detail"] == service.ALREADY_RUNNING
+    assert started == []
+
+
+@pytest.mark.parametrize("body", [{"concurrency": 0}, {"concurrency": 26}, {}])
+def test_a_dispatch_needs_1_to_25_agents(agent, body):
+    assert agent.post("/api/dispatches", json=body).status_code == 422
+
+
+def test_a_dispatch_that_breaks_frees_the_lock(monkeypatch, agent):
+    def broken(concurrency):
+        raise RuntimeError("Boom")
+
+    monkeypatch.setattr(service.dispatcher, "run_dispatch", broken)
+    with pytest.raises(RuntimeError):
+        agent.post("/api/dispatches", json={"concurrency": 3})
+    assert not service.OneRun.lock.locked()
+
+
+def test_starting_marks_runs_a_restart_ended_as_stopped(client):
+    body = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
+    run_id = client.post("/api/dispatches", json=body).json()["run_id"]
+    service.stop_unfinished_runs()
+    assert client.get("/api/dispatches/latest").json()["run_id"] == run_id
+    assert client.get("/api/dispatches/latest").json()["status"] == "stopped"
+
+
+def test_starting_waits_for_the_backend(monkeypatch):
+    answers = iter([service.api.Unreachable("not yet"), []])
+
+    def stop():
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(service.api, "stop_unfinished_runs", stop)
+    monkeypatch.setattr(service.time, "sleep", lambda seconds: None)
+    service.stop_unfinished_runs()
+    assert next(answers, "done") == "done"

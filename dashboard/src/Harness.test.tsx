@@ -1,9 +1,16 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Claim, Run } from "./api";
-import { claim, history, policy, stubApi, summary } from "./testing";
+import { Refusal, claim, history, policy, stubApi, summary } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -187,4 +194,52 @@ it("shows no reads panel before the agent has read anything", async () => {
   showClaim({});
   await screen.findByText("Agent at work");
   expect(screen.queryByText("Read for this decision")).toBeNull();
+});
+
+it("starts a dispatch with the chosen number of claim agents", async () => {
+  const fetchMock = stubApi({
+    "GET /api/claims": [summary],
+    "POST /api/dispatch-requests": { status: "accepted" },
+  });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  const input = panel.getByRole("spinbutton", { name: "Claim agents at once" });
+  expect(input).toHaveProperty("value", "3");
+  fireEvent.change(input, { target: { value: "7" } });
+  fireEvent.click(panel.getByRole("button", { name: "Start a dispatch" }));
+  expect(
+    await panel.findByText("Starting with 7 claim agents at once."),
+  ).toBeDefined();
+  const [, init] = fetchMock.mock.calls.find(
+    ([path]) => path === "/api/dispatch-requests",
+  ) ?? [undefined, undefined];
+  expect(init?.body).toBe(JSON.stringify({ concurrency: 7 }));
+});
+
+it("won't start a dispatch outside 1 to 25 claim agents", async () => {
+  stubApi({ "GET /api/claims": [summary] });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  const input = panel.getByRole("spinbutton", { name: "Claim agents at once" });
+  const button = panel.getByRole("button", { name: "Start a dispatch" });
+  fireEvent.change(input, { target: { value: "26" } });
+  expect(button).toHaveProperty("disabled", true);
+  fireEvent.change(input, { target: { value: "0" } });
+  expect(button).toHaveProperty("disabled", true);
+});
+
+it("says why a dispatch didn't start", async () => {
+  stubApi({
+    "GET /api/claims": [summary],
+    "POST /api/dispatch-requests": new Refusal(
+      503,
+      "The agent's service isn't running. Start it with npm run dev, then try again.",
+    ),
+  });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  fireEvent.click(panel.getByRole("button", { name: "Start a dispatch" }));
+  expect((await panel.findByRole("alert")).textContent).toBe(
+    "The agent's service isn't running. Start it with npm run dev, then try again.",
+  );
 });

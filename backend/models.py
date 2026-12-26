@@ -334,6 +334,10 @@ class CreateDispatchRequest(RequestBody):
     reasoning_effort: str = Field(min_length=1, max_length=20)
 
 
+class DispatchRequest(RequestBody):
+    concurrency: Concurrency
+
+
 class RunClaimsRequest(RequestBody):
     claim_ids: list[Annotated[str, Field(pattern=r"^CLM-\d+$", max_length=20)]] = Field(
         max_length=500

@@ -1,7 +1,7 @@
 """The UnderCover backend."""
 
 import json
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,6 +49,7 @@ from backend.models import (
     CustomerId,
     Decision,
     DecisionRequest,
+    DispatchRequest,
     DocumentName,
     EarlierDecision,
     FailRequest,
@@ -877,6 +878,30 @@ def finish_run(run_id: RunId, request: FinishRunRequest, db: Database) -> Run:
         )
     )
     return find_run(db, run_id)
+
+
+SERVICE_NOT_RUNNING = (
+    "The agent's service isn't running. Start it with npm run dev, then try again."
+)
+
+
+def ask_the_agent_to_start(start: Callable[[], None]) -> dict[str, str]:
+    """Ask the agent service to start a run, passing on its refusal."""
+    try:
+        start()
+    except agent_client.Unavailable as error:
+        raise HTTPException(503, SERVICE_NOT_RUNNING) from error
+    except agent_client.Refused as error:
+        raise HTTPException(error.status, str(error)) from error
+    return {"status": "accepted"}
+
+
+@router.post("/dispatch-requests", operation_id="request_dispatch", status_code=202)
+def request_dispatch(request: DispatchRequest) -> dict[str, str]:
+    """Ask the agent's service to start a dispatch with N claim agents at once."""
+    return ask_the_agent_to_start(
+        lambda: agent_client.start_dispatch(request.concurrency)
+    )
 
 
 @router.post("/runs/stop-unfinished", operation_id="stop_unfinished_runs")

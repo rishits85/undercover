@@ -110,18 +110,24 @@ def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 
 
-def start_run(cap: int) -> dict[str, Any]:
-    return call("POST", "/runs", {"cap": cap})
+def create_dispatch(
+    concurrency: int, model: str, reasoning_effort: str
+) -> dict[str, Any]:
+    body = {
+        "concurrency": concurrency,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+    }
+    return call("POST", "/dispatches", body)
 
 
-def get_latest_run() -> dict[str, Any]:
-    return call("GET", "/runs/latest")
+def add_run_claims(run_id: int, claim_ids: list[str]) -> dict[str, Any]:
+    return call("PUT", f"/runs/{run_id}/claims", {"claim_ids": claim_ids})
 
 
-def save_todos(run_id: int, todos: list[dict[str, str]]) -> dict[str, Any]:
-    return call("PUT", f"/runs/{run_id}/todos", {"todos": todos})
+def finish_run(run_id: int, status: str) -> dict[str, Any]:
+    return call("POST", f"/runs/{run_id}/finish", {"status": status})
 
 
-def finish_run(run_id: int, status: str, summary: str) -> dict[str, Any]:
-    body = {"status": status, "summary": summary}
-    return call("POST", f"/runs/{run_id}/finish", body)
+def stop_unfinished_runs() -> list[dict[str, Any]]:
+    return call("POST", "/runs/stop-unfinished")

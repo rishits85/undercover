@@ -8,7 +8,8 @@ def started(client, claim_id="CLM-1001"):
 
 
 def a_run(client):
-    return client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+    body = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
+    return client.post("/api/dispatches", json=body).json()["run_id"]
 
 
 def model_call(client, run_id, cost=0.0125, claim_id="CLM-1001"):

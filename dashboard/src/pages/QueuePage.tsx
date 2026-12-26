@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { api, type Status } from "../api";
 import { DecisionChip, SentBackChip, StatusChip } from "../components/Chips";
-import { CurrentRun } from "../components/CurrentRun";
+import { DispatchPanel } from "../components/DispatchPanel";
 import { Message } from "../components/Message";
 import { date, label, money, statusLabels } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
@@ -37,7 +37,7 @@ export function QueuePage() {
           );
         })}
       </section>
-      <CurrentRun />
+      <DispatchPanel />
       <section className="panel table-scroll">
         <table className="table">
           <thead>
@@ -49,6 +49,7 @@ export function QueuePage() {
               <th className="num">Claimed</th>
               <th>Submitted</th>
               <th>State</th>
+              <th>Agent</th>
               <th>Decision</th>
               <th className="num">Payout</th>
             </tr>
@@ -72,6 +73,7 @@ export function QueuePage() {
                     {claim.sent_back && <SentBackChip />}
                   </span>
                 </td>
+                <td className="nowrap small">{claim.worked_by}</td>
                 <td>
                   {claim.decision && <DecisionChip decision={claim.decision} />}
                 </td>

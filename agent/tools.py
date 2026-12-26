@@ -1,22 +1,21 @@
 """Every tool the agents use, and the context each agent's tools share.
 
 The claim agent's tools act on the one claim in its ClaimContext, so it can't
-decide any other. It has no tool to pay: the claim graph pays an approval. The
-orchestrator's tools share the run's RunContext. A tool that the backend refuses
-raises api.BackendError, which the graph and the harness turn into a reply the
-model can read.
+decide any other. It has no tool to pay, and none to start a run: the claim graph
+pays an approval, and the dispatcher runs the queue. A tool that the backend
+refuses raises api.BackendError, which the graph turns into a reply the model can
+read.
 """
 
 import json
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from agent import api, claims
+from agent import api
 
 Document = Literal["wording", "manual"]
 
@@ -28,16 +27,8 @@ class ClaimContext:
     """The dispatch or evaluation working the claim, or 0 for none."""
     agent: int = 0
     """Which of the run's claim agents is working it, or 0 for none."""
-
-
-@dataclass
-class RunContext:
-    run_id: int
-    cap: int
-    hand_off: Callable[[str], str]
-    """Works one claim with a new claim agent and returns its line."""
-    started: list[str] = field(default_factory=list)
-    summary: str | None = None
+    run_tag: str = ""
+    """The run's tag in Langfuse, such as dispatch-4, or "" for none."""
 
 
 def as_text(data: Any) -> str:
@@ -172,58 +163,3 @@ CLAIM_TOOLS = [
     calculate_payout,
     record_decision,
 ]
-
-
-# The orchestrator's tools
-
-
-class Todo(BaseModel):
-    text: str
-    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
-
-
-@tool
-def list_waiting_claims() -> str:
-    """List the claims the run may work: waiting ones and failed ones to retry."""
-    keep = ("claim_id", "claim_type", "summary", "amount_claimed", "submitted_on")
-    return as_text(
-        [
-            {key: c[key] for key in (*keep, "status", "failure")}
-            for c in claims.claims_in_queue()
-        ]
-    )
-
-
-@tool
-def write_todos(todos: list[Todo], runtime: ToolRuntime[RunContext]) -> str:
-    """Replace the run's to-do list, which the handlers watch on the dashboard."""
-    api.save_todos(runtime.context.run_id, [todo.model_dump() for todo in todos])
-    return f"Saved {len(todos)} items"
-
-
-@tool
-def work_claim(claim_id: str, runtime: ToolRuntime[RunContext]) -> str:
-    """Hand one claim to a new claim agent, which decides it and reports a line."""
-    run = runtime.context
-    status = api.get_claim(claim_id)["status"]
-    if status not in claims.IN_QUEUE:
-        return f"{claim_id} can't be worked: its state is {status}"
-    if claim_id not in run.started:
-        if run.cap and len(run.started) >= run.cap:
-            return f"The cap of {run.cap} claims is reached: {claim_id} stays waiting"
-        run.started.append(claim_id)
-    return run.hand_off(claim_id)
-
-
-@tool
-def finish_run(summary: str, runtime: ToolRuntime[RunContext]) -> str:
-    """Finish the run with a short summary for the handlers."""
-    run = runtime.context
-    if reason := claims.unfinished(run.started, run.cap):
-        return reason
-    api.finish_run(run.run_id, "finished", summary)
-    run.summary = summary
-    return "Run finished"
-
-
-QUEUE_TOOLS = [list_waiting_claims, write_todos, work_claim, finish_run]

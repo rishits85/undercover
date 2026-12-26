@@ -24,6 +24,7 @@ def test_list_claims(client):
         "payout": None,
         "failure": None,
         "sent_back": False,
+        "worked_by": None,
     }
 
 

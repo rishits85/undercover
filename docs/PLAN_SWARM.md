@@ -247,7 +247,7 @@ Builds the new default model, `provider.settings()`, the `model_calls` and `work
 
 Builds `agent/dispatcher.py`, the new `harness.run_claim`, a saver per claim run, the Langfuse tags, the run tables and operations, and the summary. Removes the queue agent, its tools, middleware and instructions, the to-do list, the cap, and `uv run -m agent` without a claim id.
 
-- [ ] Dispatcher tests, on stub models:
+- [x] Dispatcher tests, on stub models:
   - **N at once:** a stand-in for the claim that counts how many are running finds never more than N, at N = 1, 3 and 5
   - **Order:** in-progress claims first, then unpaid approvals, then waiting and failed claims oldest submitted first
   - **Rate limits:** a claim whose model raises `ModelRateLimitError` once carries on from its last step on the same thread, with the attempt count unchanged and one decision
@@ -255,13 +255,13 @@ Builds `agent/dispatcher.py`, the new `harness.run_claim`, a saver per claim run
   - **A failure:** a claim that fails with another error fails and is worked again once, on a new thread, in the same dispatch. If it fails again it needs a handler
   - **Out of credit:** a 402 leaves the claim in progress and doesn't stop the dispatch
   - **A claim being resumed is skipped:** a claim the process is already resuming after a sign-off isn't worked again
-- [ ] Each claim run gets its own saver on one shared pool: a test checks the saver differs between two claims and the pool is the same
-- [ ] The summary is built from the records, with no model. A test plays out approvals, a decline, a referral, a held payout, a claim needing a handler and one still in progress, and checks the summary names each
-- [ ] Each claim's Langfuse config carries `langfuse_tags: ["dispatch-<id>"]` and keeps its session
-- [ ] `grep` finds no `orchestrator`, `write_todos`, `save_todos`, `todos` or `instructions_queue` in `agent/`, `backend/` or `dashboard/src`, outside the seed's drop of the old table
-- [ ] `uv run -m agent` without a claim id prints the line pointing to the dashboard, and `uv run -m agent CLM-1001` still works one claim (stub-model test)
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Each claim run gets its own saver on one shared pool: a test checks the saver differs between two claims and the pool is the same
+- [x] The summary is built from the records, with no model. A test plays out approvals, a decline, a referral, a held payout, a claim needing a handler and one still in progress, and checks the summary names each
+- [x] Each claim's Langfuse config carries `langfuse_tags: ["dispatch-<id>"]` and keeps its session
+- [x] `grep` finds no `orchestrator`, `write_todos`, `save_todos`, `todos` or `instructions_queue` in `agent/`, `backend/` or `dashboard/src`, outside the seed's drop of the old table
+- [x] `uv run -m agent` without a claim id prints the line pointing to the dashboard, and `uv run -m agent CLM-1001` still works one claim (stub-model test)
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 3: starting a dispatch from the dashboard
 

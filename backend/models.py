@@ -13,8 +13,9 @@ Status = Literal[
     "failed",
     "needs_handler",
 ]
-TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
 RunStatus = Literal["running", "finished", "stopped"]
+RunKind = Literal["dispatch", "evaluation"]
+LabelledSet = Literal["evaluation", "held_out"]
 DecisionKind = Literal["approve", "decline", "refer"]
 DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
@@ -82,6 +83,9 @@ class ClaimSummary(BaseModel):
     failure: str | None
     sent_back: bool = Field(
         description="Sent back by a handler, and the agent hasn't started on it"
+    )
+    worked_by: str | None = Field(
+        description="The dispatch and claim agent that last worked it"
     )
 
 
@@ -176,7 +180,6 @@ class Step(BaseModel):
 
 
 class Instructions(BaseModel):
-    queue: str
     claim: str
 
 
@@ -293,34 +296,52 @@ class FailRequest(RequestBody):
     )
 
 
-class TodoItem(RequestBody):
-    text: str = Field(min_length=1, max_length=500)
-    status: TodoStatus
+class RunClaim(BaseModel):
+    claim_id: str
+    summary: str
+    status: Status
+    decision: DecisionKind | None
+    payout: float | None
+    agent: int | None = Field(description="The run's claim agent that last worked it")
+    started_at: str | None = Field(description="When the run first started on it")
+    seconds: float = Field(description="The agent's time on it in this run")
+    cost: float = Field(description="Its model calls' cost in this run")
 
 
 class Run(BaseModel):
     run_id: int
-    cap: int
+    kind: RunKind
+    concurrency: int
+    model: str
+    reasoning_effort: str
+    labelled_set: LabelledSet | None
+    tiny: bool
     status: RunStatus
     started_at: str
     finished_at: str | None
     summary: str | None
-    todos: list[TodoItem]
+    cost: float = Field(description="Every model call in the run, failed attempts too")
+    seconds: float = Field(description="From the run's start to its end, or to now")
+    claims: list[RunClaim]
 
 
-class StartRunRequest(RequestBody):
-    cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
+Concurrency = Annotated[int, Field(ge=1, le=25, description="Claim agents at once")]
 
 
-class TodosRequest(RequestBody):
-    todos: list[TodoItem] = Field(max_length=500)
+class CreateDispatchRequest(RequestBody):
+    concurrency: Concurrency
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class RunClaimsRequest(RequestBody):
+    claim_ids: list[Annotated[str, Field(pattern=r"^CLM-\d+$", max_length=20)]] = Field(
+        max_length=500
+    )
 
 
 class FinishRunRequest(RequestBody):
     status: Literal["finished", "stopped"]
-    summary: str = Field(
-        min_length=1, max_length=4000, description="A short note for the handlers"
-    )
 
 
 class ModelCallRequest(RequestBody):

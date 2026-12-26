@@ -85,7 +85,7 @@ def test_an_unknown_provider_stops(monkeypatch, capsys, keys):
     monkeypatch.setenv("MODEL_PROVIDER", "foo")
     with pytest.raises(provider.ProviderError, match='Unknown MODEL_PROVIDER "foo"'):
         provider.model()
-    cli.main([])
+    cli.main(["CLM-1001"])
     assert capsys.readouterr().out == (
         'Unknown MODEL_PROVIDER "foo": use openrouter, ollama, cerebras or runpod.\n'
     )

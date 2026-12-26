@@ -205,40 +205,35 @@ p {
 
 .status-failed,
 .status-needs_handler,
-.todo-left_for_handler {
+.run-stopped {
   background: var(--raspberry);
   color: #ffffff;
 }
 
-.todo-to_do {
-  background: var(--cerulean);
-  color: #ffffff;
-}
-
-.todo-in_progress {
+.run-running {
   background: var(--marigold);
 }
 
-.todo-done {
+.run-finished {
   background: var(--sea-green);
 }
 
-.todo-list {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.todo-list li {
+.run-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
+.run-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 8px 0 12px;
+}
+
 .run-summary {
-  margin: 0;
+  margin: 12px 0 0;
 }
 
 .read-list {

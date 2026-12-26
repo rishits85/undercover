@@ -5,7 +5,8 @@ export type Status =
   | "decided"
   | "failed"
   | "needs_handler";
-export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
+export type RunStatus = "running" | "finished" | "stopped";
+export type LabelledSet = "evaluation" | "held_out";
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind = "tool_call" | "tool_result" | "message";
 
@@ -21,6 +22,7 @@ export interface ClaimSummary {
   payout: number | null;
   failure: string | null;
   sent_back: boolean;
+  worked_by: string | null;
 }
 
 export interface Item {
@@ -71,19 +73,33 @@ export interface Read {
   read_at: string;
 }
 
-export interface Todo {
-  text: string;
-  status: TodoStatus;
+export interface RunClaim {
+  claim_id: string;
+  summary: string;
+  status: Status;
+  decision: DecisionKind | null;
+  payout: number | null;
+  agent: number | null;
+  started_at: string | null;
+  seconds: number;
+  cost: number;
 }
 
 export interface Run {
   run_id: number;
-  cap: number;
-  status: "running" | "finished" | "stopped";
+  kind: "dispatch" | "evaluation";
+  concurrency: number;
+  model: string;
+  reasoning_effort: string;
+  labelled_set: LabelledSet | null;
+  tiny: boolean;
+  status: RunStatus;
   started_at: string;
   finished_at: string | null;
   summary: string | null;
-  todos: Todo[];
+  cost: number;
+  seconds: number;
+  claims: RunClaim[];
 }
 
 export interface Claim {
@@ -110,6 +126,8 @@ export interface Claim {
   earlier_decisions: EarlierDecision[];
   feedback: Feedback[];
   reads: Read[];
+  cost: number;
+  seconds: number;
 }
 
 export interface Policy {
@@ -196,10 +214,9 @@ export const api = {
     request<PreviousClaim[]>(
       `/api/customers/${encodeURIComponent(customerId)}/claims`,
     ),
-  getInstructions: () =>
-    request<{ queue: string; claim: string }>("/api/instructions"),
-  getLatestRun: () =>
-    request<Run>("/api/runs/latest").catch((error: unknown) => {
+  getInstructions: () => request<{ claim: string }>("/api/instructions"),
+  getLatestDispatch: () =>
+    request<Run>("/api/dispatches/latest").catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
     }),

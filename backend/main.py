@@ -33,18 +33,19 @@ from backend.database import (
     payments,
     policies,
     reads,
+    run_claims,
     runs,
     sections,
     seed,
     settings,
     steps,
-    todos,
     work,
 )
 from backend.models import (
     Claim,
     ClaimId,
     ClaimSummary,
+    CreateDispatchRequest,
     CustomerId,
     Decision,
     DecisionRequest,
@@ -67,22 +68,22 @@ from backend.models import (
     Read,
     RerunRequest,
     Run,
+    RunClaim,
+    RunClaimsRequest,
     RunId,
     Section,
     SectionNumber,
     SectionTitle,
     SignOffRequest,
     StartRequest,
-    StartRunRequest,
     Step,
     StepRequest,
-    TodoItem,
-    TodosRequest,
     Work,
     WorkId,
     WorkRequest,
 )
 from backend.payout import work_out_payout
+from backend.summary import build_summary
 
 HERE = Path(__file__).parent
 FAILURES_FOR_A_HANDLER = 2
@@ -174,7 +175,18 @@ def is_sent_back(row: RowMapping) -> bool:
     return row["status"] == "waiting" and row["feedback_count"] > 0
 
 
-def to_summary(row: RowMapping) -> ClaimSummary:
+def workers(db: Connection) -> dict[str, str]:
+    """Say which dispatch and claim agent last worked each claim."""
+    rows = db.execute(
+        select(work.c.claim_id, work.c.run_id, work.c.agent)
+        .join(runs, runs.c.run_id == work.c.run_id)
+        .where((runs.c.kind == "dispatch") & (work.c.agent > 0))
+        .order_by(work.c.work_id)
+    )
+    return {row.claim_id: f"Dispatch {row.run_id}, agent {row.agent}" for row in rows}
+
+
+def to_summary(row: RowMapping, worked_by: str | None) -> ClaimSummary:
     """Build a claim's line in the queue from its row."""
     return ClaimSummary(
         **json.loads(row["record"])
@@ -185,6 +197,7 @@ def to_summary(row: RowMapping) -> ClaimSummary:
             "decision": row["decision"],
             "payout": row["payout"],
             "sent_back": is_sent_back(row),
+            "worked_by": worked_by,
         }
     )
 
@@ -320,7 +333,8 @@ def health() -> dict[str, str]:
 def list_claims(db: Database) -> list[ClaimSummary]:
     """List every claim in the queue, in id order."""
     rows = db.execute(claim_view.order_by(claims.c.claim_id)).mappings().all()
-    return [to_summary(row) for row in rows]
+    worked_by = workers(db)
+    return [to_summary(row, worked_by.get(row["claim_id"])) for row in rows]
 
 
 @router.get("/claims/{claim_id}", operation_id="get_claim")
@@ -344,10 +358,9 @@ def get_claim_history(customer_id: CustomerId, db: Database) -> list[PreviousCla
 
 @router.get("/instructions", operation_id="get_instructions")
 def get_instructions() -> Instructions:
-    """Get the agent's instructions for running the queue and for working a claim."""
+    """Get the claim agent's instructions for working a claim."""
     return Instructions(
-        queue=(HERE / "instructions_queue.md").read_text(encoding="utf-8"),
-        claim=(HERE / "instructions_claim.md").read_text(encoding="utf-8"),
+        claim=(HERE / "instructions_claim.md").read_text(encoding="utf-8")
     )
 
 
@@ -738,52 +751,111 @@ def request_rerun(claim_id: ClaimId, request: RerunRequest, db: Database) -> Cla
     return to_claim(db, find_claim(db, claim_id))
 
 
+def run_claims_of(db: Connection, run_id: int) -> list[RunClaim]:
+    """Return a run's claims in the order it chose them, with their work in it."""
+    rows = (
+        db.execute(
+            claim_view.add_columns(run_claims.c.position)
+            .join(run_claims, run_claims.c.claim_id == claims.c.claim_id)
+            .where(run_claims.c.run_id == run_id)
+            .order_by(run_claims.c.position)
+        )
+        .mappings()
+        .all()
+    )
+    found = []
+    for row in rows:
+        in_run = (work.c.claim_id == row["claim_id"]) & (work.c.run_id == run_id)
+        spans = db.execute(
+            select(work.c.agent, work.c.started_at)
+            .where(in_run)
+            .order_by(work.c.work_id)
+        ).all()
+        found.append(
+            RunClaim(
+                claim_id=row["claim_id"],
+                summary=json.loads(row["record"])["summary"],
+                status=row["status"],
+                decision=row["decision"],
+                payout=row["payout"],
+                agent=spans[-1].agent if spans else None,
+                started_at=spans[0].started_at if spans else None,
+                seconds=work_seconds(db, in_run),
+                cost=model_cost(
+                    db,
+                    (model_calls.c.claim_id == row["claim_id"])
+                    & (model_calls.c.run_id == run_id),
+                ),
+            )
+        )
+    return found
+
+
 def find_run(db: Connection, run_id: int) -> Run:
-    """Return one run with its to-do list, or raise a 404."""
+    """Return one run with its claims, cost and time, or raise a 404."""
     row = (
         db.execute(select(runs).where(runs.c.run_id == run_id)).mappings().one_or_none()
     )
     if row is None:
         raise HTTPException(404, f"Run {run_id} not found")
-    items = db.execute(
-        select(todos.c.text, todos.c.status)
-        .where(todos.c.run_id == run_id)
-        .order_by(todos.c.position)
-    ).mappings()
-    return Run(**row, todos=[TodoItem(**item) for item in items])
+    ended = row["finished_at"] or now()
+    return Run(
+        **row,
+        cost=model_cost(db, model_calls.c.run_id == run_id),
+        seconds=seconds_between(row["started_at"], ended) or 0.0,
+        claims=run_claims_of(db, run_id),
+    )
 
 
-@router.post("/runs", operation_id="start_run")
-def start_run(request: StartRunRequest, db: Database) -> Run:
-    """Start a run of the agent on the queue, with a cap on its claims."""
+@router.post("/dispatches", operation_id="create_dispatch")
+def create_dispatch(request: CreateDispatchRequest, db: Database) -> Run:
+    """Create a dispatch of the queue, with its number of claim agents at once."""
     run_id = db.execute(
         insert(runs)
-        .values(cap=request.cap, status="running", started_at=now())
+        .values(
+            kind="dispatch",
+            concurrency=request.concurrency,
+            model=request.model,
+            reasoning_effort=request.reasoning_effort,
+            tiny=False,
+            status="running",
+            started_at=precise_now(),
+        )
         .returning(runs.c.run_id)
     ).scalar_one()
     return find_run(db, run_id)
 
 
-@router.get("/runs/latest", operation_id="get_latest_run")
-def get_latest_run(db: Database) -> Run:
-    """Get the most recent run, with its to-do list and summary."""
-    run_id = db.execute(select(func.max(runs.c.run_id))).scalar_one()
+@router.get("/dispatches/latest", operation_id="get_latest_dispatch")
+def get_latest_dispatch(db: Database) -> Run:
+    """Get the latest dispatch, with its claims, cost, time and summary."""
+    run_id = db.execute(
+        select(func.max(runs.c.run_id)).where(runs.c.kind == "dispatch")
+    ).scalar_one()
     if run_id is None:
-        raise HTTPException(404, "There has been no run")
+        raise HTTPException(404, "There has been no dispatch")
     return find_run(db, run_id)
 
 
-@router.put("/runs/{run_id}/todos", operation_id="save_todos")
-def save_todos(run_id: RunId, request: TodosRequest, db: Database) -> Run:
-    """Replace a run's to-do list."""
-    find_run(db, run_id)
-    db.execute(delete(todos).where(todos.c.run_id == run_id))
-    if request.todos:
+@router.put("/runs/{run_id}/claims", operation_id="add_run_claims")
+def add_run_claims(run_id: RunId, request: RunClaimsRequest, db: Database) -> Run:
+    """Record the claims a run sets out to work, in the order it chose them."""
+    if find_run(db, run_id).status != "running":
+        raise HTTPException(409, f"Run {run_id} has already finished")
+    known = set(
         db.execute(
-            insert(todos),
+            select(claims.c.claim_id).where(claims.c.claim_id.in_(request.claim_ids))
+        ).scalars()
+    )
+    if missing := [c for c in request.claim_ids if c not in known]:
+        raise HTTPException(404, f"Claim {missing[0]} not found")
+    db.execute(delete(run_claims).where(run_claims.c.run_id == run_id))
+    if request.claim_ids:
+        db.execute(
+            insert(run_claims),
             [
-                {"run_id": run_id, "position": i, "text": t.text, "status": t.status}
-                for i, t in enumerate(request.todos)
+                {"run_id": run_id, "claim_id": claim_id, "position": i}
+                for i, claim_id in enumerate(request.claim_ids)
             ],
         )
     return find_run(db, run_id)
@@ -791,15 +863,32 @@ def save_todos(run_id: RunId, request: TodosRequest, db: Database) -> Run:
 
 @router.post("/runs/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: RunId, request: FinishRunRequest, db: Database) -> Run:
-    """Finish a run with a short summary for the handlers."""
-    if find_run(db, run_id).status != "running":
+    """Finish a run, with a summary built from the records of its claims."""
+    run = find_run(db, run_id)
+    if run.status != "running":
         raise HTTPException(409, f"Run {run_id} has already finished")
     db.execute(
         update(runs)
         .where(runs.c.run_id == run_id)
-        .values(status=request.status, summary=request.summary, finished_at=now())
+        .values(
+            status=request.status,
+            summary=build_summary(run.claims),
+            finished_at=precise_now(),
+        )
     )
     return find_run(db, run_id)
+
+
+@router.post("/runs/stop-unfinished", operation_id="stop_unfinished_runs")
+def stop_unfinished_runs(db: Database) -> list[Run]:
+    """Mark every run still running as stopped, as when the agent restarts."""
+    stopped = db.execute(
+        select(runs.c.run_id).where(runs.c.status == "running")
+    ).scalars()
+    found = []
+    for run_id in list(stopped):
+        found.append(finish_run(run_id, FinishRunRequest(status="stopped"), db))
+    return found
 
 
 app.include_router(router)

@@ -169,7 +169,7 @@ def test_the_command_line_carries_on_a_stopped_claim(monkeypatch, client):
     monkeypatch.setattr(
         provider, "model", lambda: model(decision(), AIMessage("CLM-1001: approve"))
     )
-    assert harness.run_claim("CLM-1001") == "CLM-1001: approve"
+    assert harness.run_claim("CLM-1001") == "CLM-1001  approve  $420.00"
     after = get(client, "CLM-1001")
     assert after["thread_id"] == claim["thread_id"]
     assert after["amount_paid"] == 420.0
@@ -179,28 +179,47 @@ def test_the_command_line_carries_on_a_stopped_claim(monkeypatch, client):
 # An error starts afresh, and the limits still hold
 
 
-def test_an_error_fails_the_claim_and_it_starts_afresh(monkeypatch, client):
-    broken = model(call("get_claim"), stop_on=2, error=RuntimeError("Boom"))
-    monkeypatch.setattr(provider, "model", lambda: broken)
-    with pytest.raises(RuntimeError):
-        harness.run_claim("CLM-1001")
-    failed = get(client, "CLM-1001")
-    assert (failed["status"], failed["failure"]) == ("failed", "Boom")
-
-    monkeypatch.setattr(provider, "model", lambda: model(decision(), AIMessage("Ok")))
-    harness.run_claim("CLM-1001")
+def test_an_error_fails_the_claim_and_it_starts_afresh_once(
+    monkeypatch, client, database
+):
+    models = iter(
+        [
+            model(call("get_claim"), stop_on=2, error=RuntimeError("Boom")),
+            model(decision(), AIMessage("Ok")),
+        ]
+    )
+    monkeypatch.setattr(provider, "model", lambda: next(models))
+    assert harness.run_claim("CLM-1001") == "CLM-1001  approve  $420.00"
     claim = get(client, "CLM-1001")
-    assert claim["thread_id"] != failed["thread_id"]
     assert (claim["status"], claim["amount_paid"]) == ("decided", 420.0)
+    assert len({thread for thread, _ in spans(database, "CLM-1001")}) == 2
+
+
+def test_an_error_twice_leaves_the_claim_for_a_handler(monkeypatch, client):
+    monkeypatch.setattr(
+        provider,
+        "model",
+        lambda: model(call("get_claim"), stop_on=2, error=RuntimeError("Boom")),
+    )
+    assert harness.run_claim("CLM-1001") == (
+        "CLM-1001  failed twice, left for a handler: Boom"
+    )
+    assert get(client, "CLM-1001")["status"] == "needs_handler"
 
 
 def test_the_agent_stops_after_its_model_calls_are_used_up(monkeypatch, client):
-    endless = model(*(call("get_claim") for _ in range(MAX_MODEL_CALLS + 5)))
-    monkeypatch.setattr(provider, "model", lambda: endless)
-    assert harness.run_claim("CLM-1001") == harness.CALLS_USED_UP
-    assert len(endless.prompts) == MAX_MODEL_CALLS
-    claim = get(client, "CLM-1001")
-    assert (claim["status"], claim["failure"]) == ("failed", harness.CALLS_USED_UP)
+    made = []
+
+    def endless():
+        made.append(model(*(call("get_claim") for _ in range(MAX_MODEL_CALLS + 5))))
+        return made[-1]
+
+    monkeypatch.setattr(provider, "model", endless)
+    assert harness.run_claim("CLM-1001") == (
+        f"CLM-1001  failed twice, left for a handler: {harness.CALLS_USED_UP}"
+    )
+    assert [len(stub.prompts) for stub in made] == [MAX_MODEL_CALLS] * 2
+    assert get(client, "CLM-1001")["status"] == "needs_handler"
 
 
 def test_a_refusal_reaches_the_model_as_a_tool_result(client):

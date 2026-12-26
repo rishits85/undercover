@@ -1,19 +1,29 @@
 """The harness: runs the claim graph on one claim, and keeps that work safe in code.
 
-run_claim(claim_id) works one claim: it carries on a claim that was stopped
-partway or signed off, and otherwise starts it afresh on a new thread. It records
-a failure when the work raises or ends without a decision, and waits out rate
-limits. Ctrl-C leaves the claim where it got to, for the next run to carry on.
-The queue agent, in agent/orchestrator.py, hands each claim to run_claim.
+run_claim(claim_id, run_id, agent) is the only way the dispatcher, the service and
+the command line reach the claim agent. It carries on a claim that was stopped
+partway or signed off, and otherwise starts it afresh on a new thread. A claim
+that fails with an error of its own is failed and worked once more. A rate limit,
+a timeout, running out of credit or an unreachable provider is let through without
+settling the claim, so it stays in progress: the dispatcher retries rate limits
+and timeouts, carrying the claim on from its last saved step, and the next
+dispatch carries on whatever is left. Ctrl-C leaves the claim where it got to.
 """
 
 import contextvars
-import time
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import openai
 from dotenv import load_dotenv
+from langchain_core.exceptions import (
+    ModelConnectionError,
+    ModelRateLimitError,
+    ModelTimeoutError,
+)
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
@@ -24,19 +34,32 @@ from agent.tools import ClaimContext
 
 load_dotenv(override=True)
 
-RETRY_WAITS = [30, 60, 120, 240, 480]
 UNDECIDED = "The agent finished without a decision"
 CALLS_USED_UP = f"The agent used its {MAX_MODEL_CALLS} model calls without deciding"
 OUT_OF_CREDIT = 402
 MAX_ERROR = 1000
 
 
-class StopRun(Exception):
-    """A failure every later claim would hit too, so the run stops."""
+def stays_in_progress(error: BaseException) -> bool:
+    """Say whether an error isn't the claim's fault, so the claim stays in progress."""
+    if isinstance(
+        error,
+        (
+            ModelRateLimitError,
+            ModelTimeoutError,
+            ModelConnectionError,
+            openai.APIConnectionError,
+        ),
+    ):
+        return True
+    return isinstance(error, openai.APIStatusError) and error.status_code in (
+        OUT_OF_CREDIT,
+        429,
+    )
 
 
 def claim_graph(llm: BaseChatModel | None):
-    """Build the claim graph on this process's saver."""
+    """Build the claim graph on a saver of its own."""
     return build_claim_graph(
         llm or provider.model(), api.get_instructions()["claim"], checkpoints.saver()
     )
@@ -58,7 +81,7 @@ def invoke_claim_graph(
             payload,
             config={
                 "configurable": {"thread_id": thread_id},
-                **tracing.trace_config(context.claim_id, thread_id),
+                **tracing.trace_config(context.claim_id, thread_id, context.run_tag),
             },
             context=context,
             durability="sync",
@@ -86,12 +109,11 @@ def run_claim_graph(
     thread_id: str,
     llm: BaseChatModel | None = None,
     *,
-    run_id: int = 0,
-    agent: int = 0,
+    context: ClaimContext | None = None,
 ) -> str:
     """Start a claim afresh on a new thread with the claim graph; return its line."""
     api.start_claim(claim_id, thread_id)
-    context = ClaimContext(claim_id, run_id, agent)
+    context = context or ClaimContext(claim_id)
     return reply(invoke_claim_graph(context, thread_id, first_message(claim_id), llm))
 
 
@@ -99,8 +121,7 @@ def carry_on_claim(
     claim_id: str,
     llm: BaseChatModel | None = None,
     *,
-    run_id: int = 0,
-    agent: int = 0,
+    context: ClaimContext | None = None,
 ) -> str:
     """Carry on a claim's thread from its last saved step, on the same attempt."""
     claim = api.get_claim(claim_id)
@@ -116,13 +137,8 @@ def carry_on_claim(
         payload = Command(resume={"handler": signed_off_by})
     elif not snapshot.next:
         return ""
-    context = ClaimContext(claim_id, run_id, agent)
+    context = context or ClaimContext(claim_id)
     return reply(invoke_claim_graph(context, thread_id, payload, llm))
-
-
-def sleep(seconds: float) -> None:
-    """Wait before a retry; the tests replace this so they never wait."""
-    time.sleep(seconds)
 
 
 def describe(error: BaseException) -> str:
@@ -134,65 +150,57 @@ def describe(error: BaseException) -> str:
     return text[:MAX_ERROR]
 
 
-def work_on(claim_id: str) -> str:
+def work_on(context: ClaimContext) -> str:
     """Carry on a claim with unfinished work, or start it afresh."""
+    claim_id = context.claim_id
     if claims.is_unfinished(api.get_claim(claim_id)):
-        return carry_on_claim(claim_id)
-    return run_claim_graph(claim_id, str(uuid.uuid4()))
+        return carry_on_claim(claim_id, context=context)
+    return run_claim_graph(claim_id, str(uuid.uuid4()), context=context)
 
 
-def attempt(claim_id: str) -> str:
-    """Work a claim once, and record a failure if it raises or doesn't decide."""
+def attempt(context: ClaimContext) -> None:
+    """Work a claim once, failing it on an error of its own or with no decision."""
+    claim_id = context.claim_id
     try:
-        line = work_on(claim_id)
+        line = work_on(context)
     except Exception as error:
+        if stays_in_progress(error):
+            raise
         if claims.is_undecided(api.get_claim(claim_id)):
-            counts = not isinstance(error, openai.RateLimitError)
-            api.fail_claim(claim_id, describe(error), counts)
-        raise
+            api.fail_claim(claim_id, describe(error), True)
+        return
     if claims.is_undecided(api.get_claim(claim_id)):
         api.fail_claim(claim_id, line if line == CALLS_USED_UP else UNDECIDED, True)
-    return line
 
 
-def wait_before(retry: int, error: openai.RateLimitError) -> float:
-    """Wait as long as the provider asks, up to the longest backoff, or back off."""
+class AtWork:
+    """The claims this process is working, so no claim is worked twice at once."""
+
+    lock = threading.Lock()
+    claims: set[str] = set()
+
+
+@contextmanager
+def working_on(claim_id: str) -> Iterator[bool]:
+    """Hold a claim while it is worked; say False if it is already being worked."""
+    with AtWork.lock:
+        free = claim_id not in AtWork.claims
+        AtWork.claims.add(claim_id)
     try:
-        return min(float(error.response.headers["retry-after"]), RETRY_WAITS[-1])
-    except (KeyError, ValueError):
-        return RETRY_WAITS[retry]
+        yield free
+    finally:
+        if free:
+            with AtWork.lock:
+                AtWork.claims.discard(claim_id)
 
 
-def run_claim(claim_id: str) -> str:
-    """Work one claim, waiting and retrying while the provider limits the rate."""
-    chosen = provider.provider()
-    retries = 0
-    while True:
-        try:
-            return attempt(claim_id)
-        except openai.RateLimitError as error:
-            if retries == len(RETRY_WAITS):
-                raise StopRun(
-                    f"Rate limited by {chosen.label}: stopped at {claim_id}."
-                    " Run again later to pick up from there."
-                ) from error
-            wait = wait_before(retries, error)
-            retries += 1
-            print(
-                f"{claim_id}  rate limited, retrying in {wait:g}s"
-                f" (retry {retries} of {len(RETRY_WAITS)})",
-                flush=True,
-            )
-            sleep(wait)
-        except openai.APIStatusError as error:
-            if error.status_code == OUT_OF_CREDIT:
-                raise StopRun(
-                    f"Out of {chosen.label} credit: stopped at {claim_id}."
-                    " Top up, then run again."
-                ) from error
-            raise
-        except openai.APIConnectionError as error:
-            raise StopRun(
-                f"Can't reach {chosen.label} at {chosen.base_url}:"
-                f" stopped at {claim_id}. Is it running?"
-            ) from error
+def run_claim(claim_id: str, run_id: int = 0, agent: int = 0, run_tag: str = "") -> str:
+    """Work one claim, once more if it fails, and say in a line how it stands."""
+    context = ClaimContext(claim_id, run_id, agent, run_tag)
+    with working_on(claim_id) as free:
+        if not free:
+            return f"{claim_id}  skipped: the agent is already working it"
+        attempt(context)
+        if api.get_claim(claim_id)["status"] == "failed":
+            attempt(context)
+    return claims.outcome(claim_id)

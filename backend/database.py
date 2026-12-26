@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 SCHEMA = "undercover"
 MAX_CONNECTIONS = 4
+WAIT_FOR_CONNECTION = 300
+"""Seconds a request waits for a free connection, so a busy swarm waits, not fails."""
 
 metadata = MetaData()
 
@@ -106,20 +108,26 @@ runs = Table(
     "runs",
     metadata,
     Column("run_id", Integer, primary_key=True, autoincrement=True),
-    Column("cap", Integer, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("concurrency", Integer, nullable=False),
+    Column("model", String, nullable=False),
+    Column("reasoning_effort", String, nullable=False),
+    Column("labelled_set", String),
+    Column("tiny", Boolean, nullable=False, default=False),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
     Column("finished_at", String),
     Column("summary", Text),
 )
-todos = Table(
-    "todos",
+"""A dispatch of the queue, or an evaluation on a labelled set."""
+run_claims = Table(
+    "run_claims",
     metadata,
     Column("run_id", ForeignKey("runs.run_id"), primary_key=True),
-    Column("position", Integer, primary_key=True),
-    Column("text", Text, nullable=False),
-    Column("status", String, nullable=False),
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("position", Integer, nullable=False),
 )
+"""The claims a run set out to work, in the order it chose them."""
 feedback = Table(
     "feedback",
     metadata,
@@ -245,6 +253,7 @@ def engine_for(url: str) -> Engine:
         url,
         pool_size=MAX_CONNECTIONS,
         max_overflow=0,
+        pool_timeout=WAIT_FOR_CONNECTION,
         pool_pre_ping=True,
         connect_args={"options": f"-c search_path={SCHEMA}"},
     )
@@ -296,6 +305,7 @@ def seed() -> dict[str, int]:
     with database.begin() as db:
         if database.dialect.name == "postgresql":
             db.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
+        db.execute(text("DROP TABLE IF EXISTS todos"))
         metadata.drop_all(db)
         metadata.create_all(db)
         db.execute(

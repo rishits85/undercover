@@ -1,0 +1,143 @@
+"""The dispatcher: works the queue with up to N claim agents at once, with no model.
+
+A LangGraph graph in the style of labs/week2day4.ipynb. list_claims chooses the
+claims by UnderCover's rules and fan_out sends each one to work_claim, which hands
+it to harness.run_claim, the only place the dispatcher touches the claim agent.
+max_concurrency caps how many claim agents work at once. Each claim keeps its own
+thread and saves its own progress, so the dispatcher saves none: the next dispatch
+finishes what a stopped one left.
+
+A claim that hits a rate limit or a timeout waits and carries on from its last
+step, as the same attempt. When the retries run out, the error handler leaves it
+in progress for the next dispatch, so no error stops the dispatch.
+"""
+
+import operator
+import queue
+from dataclasses import dataclass
+from typing import Annotated, TypedDict
+
+from langchain_core.exceptions import ModelRateLimitError, ModelTimeoutError
+from langgraph.errors import NodeError
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from langgraph.types import RetryPolicy, Send
+
+from agent import api, claims, harness, provider
+
+RETRY_POLICY = RetryPolicy(
+    retry_on=(ModelRateLimitError, ModelTimeoutError),
+    max_attempts=4,
+    initial_interval=5.0,
+    backoff_factor=2.0,
+    max_interval=60.0,
+)
+
+
+class Dispatch(TypedDict):
+    """What the dispatcher keeps for one run."""
+
+    run_id: int
+    kind: str
+    claims: list[str]
+    results: Annotated[list[str], operator.add]
+
+
+class ClaimTask(TypedDict):
+    """One claim for a claim agent to work."""
+
+    run_id: int
+    kind: str
+    claim_id: str
+
+
+@dataclass
+class Agents:
+    """The run's claim agents, numbered 1 to N. A worker takes a free number."""
+
+    free: "queue.SimpleQueue[int]"
+
+    @classmethod
+    def numbered(cls, count: int) -> "Agents":
+        free: queue.SimpleQueue[int] = queue.SimpleQueue()
+        for number in range(1, count + 1):
+            free.put(number)
+        return cls(free)
+
+
+def list_claims(state: Dispatch):
+    """Choose the claims to work, and record them with the run."""
+    chosen = claims.claims_to_dispatch()
+    api.add_run_claims(state["run_id"], chosen)
+    return {"claims": chosen}
+
+
+def fan_out(state: Dispatch):
+    """Send each claim to a claim agent."""
+    return [
+        Send(
+            "work_claim",
+            ClaimTask(run_id=state["run_id"], kind=state["kind"], claim_id=claim_id),
+        )
+        for claim_id in state["claims"]
+    ]
+
+
+def work_claim(state: ClaimTask, runtime: Runtime[Agents]):
+    """Work one claim with a free claim agent, and report how it stands."""
+    agent = runtime.context.free.get()
+    try:
+        line = harness.run_claim(
+            state["claim_id"],
+            state["run_id"],
+            agent,
+            f"{state['kind']}-{state['run_id']}",
+        )
+    finally:
+        runtime.context.free.put(agent)
+    print(line, flush=True)
+    return {"results": [line]}
+
+
+def leave_in_progress(state: ClaimTask, error: NodeError):
+    """Leave a claim in progress for the next dispatch when its retries run out."""
+    line = (
+        f"{state['claim_id']}  stays in progress for the next dispatch:"
+        f" {harness.describe(error.error)}"
+    )
+    print(line, flush=True)
+    return {"results": [line]}
+
+
+def build_dispatcher():
+    """Build the dispatcher graph."""
+    builder = StateGraph(Dispatch, context_schema=Agents)
+    builder.add_node("list_claims", list_claims)
+    builder.add_node(
+        "work_claim",
+        work_claim,
+        retry_policy=RETRY_POLICY,
+        # LangGraph injects the NodeError by its type, which its stubs don't describe
+        error_handler=leave_in_progress,  # pyright: ignore[reportArgumentType]
+    )
+    builder.add_edge(START, "list_claims")
+    builder.add_conditional_edges("list_claims", fan_out, ["work_claim"])
+    builder.add_edge("work_claim", END)
+    return builder.compile()
+
+
+def run_dispatch(concurrency: int) -> int:
+    """Dispatch the queue with up to concurrency claim agents at once."""
+    model, effort = provider.settings()
+    run_id = api.create_dispatch(concurrency, model, effort)["run_id"]
+    status = "stopped"
+    try:
+        build_dispatcher().invoke(
+            {"run_id": run_id, "kind": "dispatch", "claims": [], "results": []},
+            config={"max_concurrency": concurrency},
+            context=Agents.numbered(concurrency),
+        )
+        status = "finished"
+    finally:
+        api.finish_run(run_id, status)
+    return run_id

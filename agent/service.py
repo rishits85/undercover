@@ -30,10 +30,14 @@ router = APIRouter(prefix="/api")
 
 
 def carry_on(claim_id: str) -> None:
-    """Carry on a claim with unfinished work, and send its trace to Langfuse."""
+    """Carry on a claim with unfinished work, and send its trace to Langfuse.
+
+    It goes through harness.run_claim, so a claim a dispatch is already working
+    isn't worked twice at once.
+    """
     try:
         if claims.is_unfinished(api.get_claim(claim_id)):
-            harness.carry_on_claim(claim_id)
+            harness.run_claim(claim_id)
     finally:
         tracing.flush_traces()
 

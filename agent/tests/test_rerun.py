@@ -3,9 +3,8 @@ from contextlib import closing
 
 from langchain_core.messages import AIMessage, ToolMessage
 
-from agent import harness
+from agent import dispatcher, harness
 from agent.tests.test_agent import StubModel, call
-from agent.tests.test_queue import drive
 
 FEEDBACK = "I called the airline: the delay was 9 hours, not 5."
 
@@ -103,11 +102,13 @@ def test_the_queue_picks_up_a_claim_sent_back(monkeypatch, client, database):
     real_run = harness.run_claim_graph
     worked = []
 
-    def run(claim_id, thread_id):
+    def run(claim_id, thread_id, llm=None, *, context=None):
         worked.append(claim_id)
-        return real_run(claim_id, thread_id, work(claim_id, "refer", 0))
+        return real_run(
+            claim_id, thread_id, work(claim_id, "refer", 0), context=context
+        )
 
     monkeypatch.setattr(harness, "run_claim_graph", run)
-    drive("CLM-1001")
+    dispatcher.run_dispatch(1)
     assert worked == ["CLM-1001"]
     assert client.get("/api/claims/CLM-1001").json()["status"] == "decided"

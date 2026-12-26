@@ -102,6 +102,38 @@ export interface Run {
   claims: RunClaim[];
 }
 
+export interface Measures {
+  decision_accuracy: number;
+  accuracy: number;
+  cost_of_mistakes: number;
+  straight_through: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+  run_seconds: number;
+}
+
+export interface EvaluationClaim {
+  claim_id: string;
+  copy_of: string;
+  summary: string;
+  status: Status;
+  handler_decision: DecisionKind;
+  handler_payout: number;
+  agent_decision: DecisionKind;
+  agent_payout: number;
+  reason: string | null;
+  right: boolean;
+  mistake_cost: number;
+  cost: number;
+  seconds: number;
+}
+
+export interface Evaluation {
+  run: Run;
+  measures: Measures;
+  claims: EvaluationClaim[];
+}
+
 export interface Claim {
   claim_id: string;
   policy_id: string;
@@ -119,6 +151,8 @@ export interface Claim {
   status: Status;
   failure: string | null;
   sent_back: boolean;
+  evaluation_id: number | null;
+  copy_of: string | null;
   thread_id: string | null;
   decision: Decision | null;
   payment: Payment | null;
@@ -222,6 +256,19 @@ export const api = {
     }),
   startDispatch: (concurrency: number) =>
     post<{ status: string }>("/api/dispatch-requests", { concurrency }),
+  startEvaluation: (
+    labelledSet: LabelledSet,
+    tiny: boolean,
+    concurrency: number,
+  ) =>
+    post<{ status: string }>("/api/evaluation-requests", {
+      labelled_set: labelledSet,
+      tiny,
+      concurrency,
+    }),
+  listEvaluations: () => request<Evaluation[]>("/api/evaluations"),
+  getEvaluation: (runId: string) =>
+    request<Evaluation>(`/api/evaluations/${encodeURIComponent(runId)}`),
   listHandlers: () => request<Handler[]>("/api/handlers"),
   signOff: (claimId: string, handlerId: string) =>
     post<Claim>(`${claimPath(claimId)}/sign-off`, { handler_id: handlerId }),

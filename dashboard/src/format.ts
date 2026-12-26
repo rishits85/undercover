@@ -1,4 +1,4 @@
-import type { DecisionKind, RunStatus, Status } from "./api";
+import type { DecisionKind, LabelledSet, RunStatus, Status } from "./api";
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -60,6 +60,15 @@ const modelDollars = new Intl.NumberFormat("en-US", {
 export function modelCost(amount: number): string {
   return modelDollars.format(amount);
 }
+
+export function share(fraction: number): string {
+  return `${String(Math.round(fraction * 100))}%`;
+}
+
+export const setLabels: Record<LabelledSet, string> = {
+  evaluation: "Evaluation set",
+  held_out: "Held-out set",
+};
 
 export function duration(seconds: number): string {
   const whole = Math.round(seconds);

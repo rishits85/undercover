@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { ApiError, api, type Claim } from "../api";
 import { SentBackChip, StatusChip } from "../components/Chips";
 import { DecisionPanel } from "../components/DecisionPanel";
@@ -31,6 +31,19 @@ export function ClaimPage() {
           <StatusChip status={claim.status} />
           {claim.sent_back && <SentBackChip />}
         </span>
+        {claim.evaluation_id !== null && claim.copy_of && (
+          <p className="small muted">
+            A copy of{" "}
+            <Link className="mono" to={`/claims/${claim.copy_of}`}>
+              {claim.copy_of}
+            </Link>{" "}
+            in{" "}
+            <Link to={`/scoreboard/${String(claim.evaluation_id)}`}>
+              evaluation {claim.evaluation_id}
+            </Link>
+            . It never shows in the queue.
+          </p>
+        )}
       </div>
       <div className="claim-layout">
         <div className="column">
@@ -40,10 +53,11 @@ export function ClaimPage() {
         </div>
         <div className="column">
           <DecisionPanel claim={claim} onSignedOff={reload} />
-          {(claim.status === "decided" ||
-            claim.status === "waiting_for_sign_off") && (
-            <FeedbackForm claimId={claim.claim_id} onSent={reload} />
-          )}
+          {claim.evaluation_id === null &&
+            (claim.status === "decided" ||
+              claim.status === "waiting_for_sign_off") && (
+              <FeedbackForm claimId={claim.claim_id} onSent={reload} />
+            )}
           <RerunHistory claim={claim} />
           <StepList claimId={claim.claim_id} />
           <ReadsPanel claim={claim} />

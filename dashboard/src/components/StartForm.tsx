@@ -1,13 +1,15 @@
-import { type SyntheticEvent, useState } from "react";
+import { type ReactNode, type SyntheticEvent, useState } from "react";
 
 export function StartForm({
   label,
   start,
   onStarted,
+  children,
 }: Readonly<{
   label: string;
   start: (concurrency: number) => Promise<unknown>;
   onStarted: () => void;
+  children?: ReactNode;
 }>) {
   const [concurrency, setConcurrency] = useState(3);
   const [message, setMessage] = useState<string>();
@@ -36,6 +38,7 @@ export function StartForm({
 
   return (
     <form className="handler-form" onSubmit={submit}>
+      {children}
       <label>
         Claim agents at once
         <input

@@ -310,16 +310,16 @@ Builds the `held_out_claims` and `answer_key` tables, `create_evaluation`, the c
 
 Builds `/scoreboard` and `/scoreboard/:runId`, the nav link, and the copy's claim page without the sign-off and send-back forms.
 
-- [ ] Vitest:
+- [x] Vitest:
   - the start form sends the set, tiny and N
   - the list shows evaluations newest first with every measure
   - an evaluation's page shows the handler's decision and payout beside the agent's, marks the misses, and links each claim
   - a copy's claim page has no sign-off or send-back form and names the claim it copies
-- [ ] e2e:
+- [x] e2e:
   - starting an evaluation on the scoreboard reaches the stand-in with the set, tiny and N
   - an evaluation the test plays out through the API, creating it and deciding its copies as the agent would, appears on the scoreboard with its measures, and opens to its claims
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 6: the live runs and the docs
 

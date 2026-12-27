@@ -307,12 +307,19 @@ From the held-out set it holds the scores alone.
 
 **`agent/improver_api.py`** holds the improver's calls to the backend, through `api.call`.
 
+**As built:**
+- **The improver's instructions** are served by the backend for each round (`get_improver_instructions`), from `backend/instructions_improver.md` with the round's recipe in place of `{recipe}`.
+- **A round the improver can't carry on**, after an error, is stopped with the error as its why (`fail_round`).
+- **`parallel_tool_calls=False`** is set in the model settings by a `wrap_model_call` middleware.
+- **The middleware's order:** each reply's usage is recorded by an `after_model` middleware placed after `HumanInTheLoopMiddleware`, since after-model hooks run last first, so a reply is recorded before the improver pauses.
+- **A claim's run tag** can hold several tags, separated by spaces, such as `evaluation-7 round-2`.
+
 **`agent/service.py`:**
 - **New operations:**
   - `start_round` (`POST /api/rounds`), with body `{started_by}`
   - `decide_proposal` (`POST /api/proposals/{proposal_id}/decision`), with body `{decision, message, handler}`
   - `stop_round` (`POST /api/rounds/{round_id}/stop`)
-- **The one-run lock** now names what holds it, so a refusal says "Dispatch 4 is running", "Evaluation 7 is running" or "Round 2 is running".
+- **The one-run lock** now names what holds it, so a refusal says "A dispatch is running", "An evaluation is running" or "A round is running". (As built: the run's number isn't known until the dispatcher has created it, after the lock is taken, so the refusal names the kind of work.)
 - **A stretch of a round's work holds the lock**, and its evaluations run inside it, so they are never refused because of it. The lock is let go when the round pauses for a handler.
 - **An approval or rejection while something else runs** is refused with a 409 before anything is recorded.
 - **When the service starts**, it calls `stop_working_rounds` as well as `stop_unfinished_runs`.
@@ -495,7 +502,7 @@ Builds the `rounds`, `proposals`, `recipes` and `improver_calls` tables, recipe 
 
 Builds `agent/improver.py`, `agent/improver_api.py`, `ImproverContext` and the four tools, `provider.improver_model()`, the improver's instructions, the trial's evaluations through the dispatcher, the round's Langfuse session and tags, and the service's round operations. The lock now names what holds it.
 
-- [ ] Stub-model tests of whole rounds, on a stub improver and a stub claim model, with the in-memory saver:
+- [x] Stub-model tests of whole rounds, on a stub improver and a stub claim model, with the in-memory saver:
   - round 1 runs the first evaluations (one on the evaluation set, two on the held-out set) and then pauses on a change proposal
   - round 2 skips the first evaluations, since the version has them
   - an approval creates the version, runs the trial and records the verdict, then pauses on a recipe
@@ -505,20 +512,20 @@ Builds `agent/improver.py`, `agent/improver_api.py`, `ImproverContext` and the f
   - an improver that proposes nothing finishes the round with no version tried
   - a round stopped while it evaluates starts no more claims, its version is stopped and the lock is let go
   - after a restart, a round waiting for approval resumes from its checkpoint, and a round that was working is stopped
-- [ ] Service tests:
-  - a start or an approval while a dispatch runs is refused with "Dispatch <id> is running", with nothing recorded
+- [x] Service tests:
+  - a start or an approval while a dispatch runs is refused with "A dispatch is running", with nothing recorded
   - a dispatch can start while a round waits for a handler
   - the improver's own evaluations are never refused by the lock
-- [ ] The improver's model has `parallel_tool_calls=False`, the HITL middleware covers the two propose tools, and its calls are capped
-- [ ] Each improver reply's cost is recorded with its round
-- [ ] Langfuse: the improver's work is traced in the round's session, and its evaluations' claims carry `round-<id>` and `evaluation-<id>`
-- [ ] `test_structure.py`:
-  - only `api.py` and `improver_api.py` call `api.call(`
+- [x] The improver's model has `parallel_tool_calls=False`, the HITL middleware covers the two propose tools, and its calls are capped
+- [x] Each improver reply's cost is recorded with its round
+- [x] Langfuse: the improver's work is traced in the round's session, and its evaluations' claims carry `round-<id>` and `evaluation-<id>`
+- [x] `test_structure.py`:
+  - only `improver_api.py` imports `api.call`, and nothing else calls the backend
   - `improver_api.py` imports nothing from the claim agent
   - the claim agent's tools are unchanged
-- [ ] The improver's instructions give a goal and rules, with the recipe as data inside them (rule 13). They say what the claim agent works from and that a change never names a claim
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] The improver's instructions give a goal and rules, with the recipe as data inside them (rule 13). They say what the claim agent works from and that a change never names a claim
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 6: the Improvement and Configuration pages
 

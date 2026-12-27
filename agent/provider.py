@@ -95,3 +95,21 @@ def model(configuration: dict[str, Any]) -> ChatOpenAI:
         api_key=SecretStr(os.environ[chosen.key] if chosen.key else "ollama"),
         reasoning_effort=None if effort == DEFAULT_EFFORT else effort,
     )
+
+
+IMPROVER_MODEL = "openai/gpt-6-luna"
+IMPROVER_EFFORT = "medium"
+
+
+def improver_model() -> ChatOpenAI:
+    """Return the improver's model: Luna at medium effort, or MODEL_NAME."""
+    chosen = provider()
+    name = os.getenv("MODEL_NAME") or chosen.model or IMPROVER_MODEL
+    effort = None if os.getenv("MODEL_NAME") or chosen.model else IMPROVER_EFFORT
+    return ChatOpenAI(
+        model=name,
+        base_url=chosen.base_url,
+        api_key=SecretStr(os.environ[chosen.key] if chosen.key else "ollama"),
+        reasoning_effort=effort,
+        timeout=300,
+    )

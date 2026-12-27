@@ -10,6 +10,7 @@ stopped or finished records nothing more.
 """
 
 import json
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -42,6 +43,7 @@ from backend.models import (
     RecipeVersion,
     RecordedDecision,
     Round,
+    RoundFailure,
     RoundId,
     RoundView,
     Scores,
@@ -62,6 +64,7 @@ from backend.version_scores import version_scores
 from backend.versions import current_version, find_version, to_configuration
 
 IMPROVER = "Improver"
+INSTRUCTIONS = Path(__file__).parent / "instructions_improver.md"
 WORKING = ("first_evaluations", "improving", "evaluating", "verdict")
 FIRST_EVALUATIONS = {"evaluation": 1, "held_out": 2}
 WEAKEST = 5
@@ -562,6 +565,24 @@ def record_improver_call(
         )
     )
     return {"spent": spent(db, round_id), "spending_left": spending_left(db, row)}
+
+
+@router.get("/rounds/{round_id}/instructions", operation_id="get_improver_instructions")
+def get_improver_instructions(round_id: RoundId, db: Database) -> dict[str, str]:
+    """Get the improver's instructions for a round, around the recipe it follows."""
+    row = find_round(db, round_id)
+    recipe = find_recipe(db, row["recipe_version"])["text"]
+    text = INSTRUCTIONS.read_text(encoding="utf-8")
+    return {"instructions": text.replace("{recipe}", recipe.strip())}
+
+
+@router.post("/rounds/{round_id}/failure", operation_id="fail_round")
+def fail_round(round_id: RoundId, request: RoundFailure, db: Database) -> Round:
+    """Stop a round the improver couldn't carry on, saying why."""
+    row = working_round(db, round_id)
+    stop(db, row, IMPROVER)
+    set_round(db, round_id, why=request.error)
+    return to_round(db, find_round(db, round_id))
 
 
 @router.post("/rounds/stop-working", operation_id="stop_working_rounds")

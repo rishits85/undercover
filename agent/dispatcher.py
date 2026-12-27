@@ -42,6 +42,7 @@ class Dispatch(TypedDict):
 
     run_id: int
     kind: str
+    round_id: int
     configuration: dict[str, Any]
     claims: list[str]
     results: Annotated[list[str], operator.add]
@@ -52,6 +53,7 @@ class ClaimTask(TypedDict):
 
     run_id: int
     kind: str
+    round_id: int
     configuration: dict[str, Any]
     claim_id: str
 
@@ -94,6 +96,7 @@ def fan_out(state: Dispatch):
             ClaimTask(
                 run_id=state["run_id"],
                 kind=state["kind"],
+                round_id=state["round_id"],
                 configuration=state["configuration"],
                 claim_id=claim_id,
             ),
@@ -110,13 +113,19 @@ def work_claim(state: ClaimTask, runtime: Runtime[Agents]):
             state["claim_id"],
             state["run_id"],
             agent,
-            f"{state['kind']}-{state['run_id']}",
+            run_tags(state),
             state["configuration"],
         )
     finally:
         runtime.context.free.put(agent)
     print(line, flush=True)
     return {"results": [line]}
+
+
+def run_tags(state: ClaimTask) -> str:
+    """The claim's tags in Langfuse: its run, and its round if the improver ran it."""
+    tags = f"{state['kind']}-{state['run_id']}"
+    return f"{tags} round-{state['round_id']}" if state["round_id"] else tags
 
 
 def leave_in_progress(state: ClaimTask, error: NodeError):
@@ -147,15 +156,17 @@ def build_dispatcher():
 
 
 def work_run(
-    run_id: int, kind: str, concurrency: int, configuration: dict[str, Any]
+    run: dict[str, Any], concurrency: int, configuration: dict[str, Any]
 ) -> int:
     """Work a run's claims with up to concurrency claim agents, then finish it."""
+    run_id = run["run_id"]
     status = "stopped"
     try:
         build_dispatcher().invoke(
             {
                 "run_id": run_id,
-                "kind": kind,
+                "kind": run["kind"],
+                "round_id": run["round_id"] or 0,
                 "configuration": configuration,
                 "claims": [],
                 "results": [],
@@ -175,7 +186,7 @@ def run_dispatch(concurrency: int) -> int:
     run = api.create_dispatch(
         configuration["version"], concurrency, provider.settings(configuration)
     )
-    return work_run(run["run_id"], "dispatch", concurrency, configuration)
+    return work_run(run, concurrency, configuration)
 
 
 def run_evaluation(
@@ -200,4 +211,4 @@ def run_evaluation(
         (configuration["version"], round_id),
         provider.settings(configuration),
     )
-    return work_run(run["run_id"], "evaluation", concurrency, configuration)
+    return work_run(run, concurrency, configuration)

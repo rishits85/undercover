@@ -2,7 +2,6 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from fastapi.testclient import TestClient
 
 from agent import dispatcher, harness, service
 from agent.tests.test_dispatcher import agents, decide
@@ -84,23 +83,22 @@ def test_each_copy_is_tagged_with_its_evaluation(monkeypatch, client):
     assert set(tags) == {f"evaluation-{run_id}"}
 
 
-def test_the_service_starts_an_evaluation_under_the_one_run_lock(monkeypatch):
+def test_the_service_starts_an_evaluation_under_the_one_run_lock(monkeypatch, agent):
     started = []
     monkeypatch.setattr(
         service.dispatcher,
         "run_evaluation",
         lambda *args: started.append(args),
     )
-    with TestClient(service.app) as agent:
-        body = {"labelled_set": "held_out", "tiny": True, "concurrency": 5}
-        assert agent.post("/api/evaluations", json=body).status_code == 202
-        assert started == [("held_out", True, 5)]
-        service.OneRun.lock.acquire()
-        try:
-            refused = agent.post("/api/evaluations", json=body)
-            dispatch = agent.post("/api/dispatches", json={"concurrency": 3})
-        finally:
-            service.OneRun.lock.release()
-        assert (refused.status_code, dispatch.status_code) == (409, 409)
-        bad = agent.post("/api/evaluations", json=body | {"labelled_set": "harder"})
-        assert bad.status_code == 422
+    body = {"labelled_set": "held_out", "tiny": True, "concurrency": 5}
+    assert agent.post("/api/evaluations", json=body).status_code == 202
+    assert started == [("held_out", True, 5)]
+    service.OneRun.lock.acquire()
+    try:
+        refused = agent.post("/api/evaluations", json=body)
+        dispatch = agent.post("/api/dispatches", json={"concurrency": 3})
+    finally:
+        service.OneRun.lock.release()
+    assert (refused.status_code, dispatch.status_code) == (409, 409)
+    bad = agent.post("/api/evaluations", json=body | {"labelled_set": "harder"})
+    assert bad.status_code == 422

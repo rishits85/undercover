@@ -1,16 +1,9 @@
 import pytest
-from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
 from agent import harness, provider, service
 from agent.tests.test_agent import call
 from agent.tests.test_graph import decision, model
-
-
-@pytest.fixture
-def agent():
-    with TestClient(service.app) as client:
-        yield client
 
 
 def test_health(agent):
@@ -82,12 +75,14 @@ def test_a_second_start_is_refused_while_one_runs(monkeypatch, agent):
     started = []
     monkeypatch.setattr(service.dispatcher, "run_dispatch", started.append)
     service.OneRun.lock.acquire()
+    service.OneRun.holder = "An evaluation"
     try:
         response = agent.post("/api/dispatches", json={"concurrency": 3})
     finally:
+        service.OneRun.holder = ""
         service.OneRun.lock.release()
     assert response.status_code == 409
-    assert response.json()["detail"] == service.ALREADY_RUNNING
+    assert response.json()["detail"] == "An evaluation is running"
     assert started == []
 
 
@@ -127,3 +122,67 @@ def test_starting_waits_for_the_backend(monkeypatch):
     monkeypatch.setattr(service.time, "sleep", lambda seconds: None)
     service.stop_unfinished_runs()
     assert next(answers, "done") == "done"
+
+
+def test_a_round_starts_in_the_background_and_lets_go_when_it_pauses(
+    monkeypatch, agent, client
+):
+    started = []
+    monkeypatch.setattr(service.improver, "run_round", started.append)
+    monkeypatch.setattr(service.dispatcher, "run_dispatch", started.append)
+    response = agent.post("/api/rounds", json={"started_by": "Dana Whitfield"})
+    assert response.status_code == 202
+    assert started == ["Dana Whitfield"]
+    assert not service.OneRun.lock.locked()
+    assert agent.post("/api/dispatches", json={"concurrency": 3}).status_code == 202
+    assert started == ["Dana Whitfield", 3]
+
+
+def test_a_decision_while_a_dispatch_runs_is_refused_with_nothing_recorded(
+    monkeypatch, agent
+):
+    resumed = []
+    monkeypatch.setattr(
+        service.improver, "resume_round", lambda *args: resumed.append(args)
+    )
+    service.OneRun.lock.acquire()
+    service.OneRun.holder = "A dispatch"
+    try:
+        body = {"decision": "approve", "message": "", "handler": "Dana Whitfield"}
+        refused = agent.post("/api/proposals/1/decision", json=body)
+        start = agent.post("/api/rounds", json={"started_by": "Dana Whitfield"})
+    finally:
+        service.OneRun.holder = ""
+        service.OneRun.lock.release()
+    assert (refused.status_code, start.status_code) == (409, 409)
+    assert refused.json()["detail"] == "A dispatch is running"
+    assert resumed == []
+    accepted = agent.post("/api/proposals/1/decision", json=body)
+    assert accepted.status_code == 202
+    assert resumed == [(1, "approve", "", "Dana Whitfield")]
+
+
+def test_a_round_that_breaks_frees_the_lock(monkeypatch, agent):
+    def broken(started_by):
+        raise RuntimeError("Boom")
+
+    monkeypatch.setattr(service.improver, "run_round", broken)
+    with pytest.raises(RuntimeError):
+        agent.post("/api/rounds", json={"started_by": "Dana Whitfield"})
+    assert not service.OneRun.lock.locked()
+
+
+def test_a_stopped_round_drops_its_saved_work(monkeypatch, agent):
+    dropped = []
+    monkeypatch.setattr(service.improver, "drop_round", dropped.append)
+    assert agent.post("/api/rounds/4/stop").status_code == 202
+    assert dropped == [4]
+
+
+def test_starting_stops_a_round_a_restart_caught_at_work(client):
+    round_id = client.post("/api/rounds", json={"started_by": "Dana Whitfield"}).json()[
+        "round_id"
+    ]
+    service.stop_unfinished_runs()
+    found = client.get(f"/api/rounds/{round_id}").json()
+    assert (found["stage"], found["stopped_by"]) == ("stopped", "A restart")

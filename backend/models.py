@@ -645,6 +645,10 @@ class RecordedDecision(ProposalDecision):
     handler: Name
 
 
+class RoundFailure(RequestBody):
+    error: str = Field(min_length=1, max_length=1000)
+
+
 class FromProposal(RequestBody):
     proposal_id: int = Field(ge=1)
 

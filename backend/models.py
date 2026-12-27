@@ -351,6 +351,7 @@ class CreateEvaluationRequest(EvaluationRequest):
 
 
 class Measures(BaseModel):
+    grade: float | None = Field(description="The judge's average, 0 (F) to 3 (A)")
     decision_accuracy: float
     accuracy: float
     cost_of_mistakes: float
@@ -374,11 +375,16 @@ class EvaluationClaim(BaseModel):
     mistake_cost: float
     cost: float
     seconds: float
+    grade: float | None = Field(description="The judge's score, or none if ungraded")
+    letter: str | None
+    same_grounds: float | None = Field(description="Probability, 0 to 1")
+    same_section: float | None = Field(description="Probability, 0 to 1")
 
 
 class Evaluation(BaseModel):
     run: Run
     measures: Measures
+    judge_cost: float = Field(description="What the judge cost, apart from the agent")
     claims: list[EvaluationClaim]
 
 

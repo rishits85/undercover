@@ -1,5 +1,8 @@
 """Scoring an evaluation against the handlers' decisions, with the labs' measures.
 
+The grade is the judge's average over the claims it graded, left out when it
+graded none.
+
 A claim the agent didn't decide counts as a referral. A wrongful decline costs
 $1,500, a wrongful approval its payout whether or not it was paid, a needless
 referral $50, and a wrong amount on a right approval the difference.
@@ -49,12 +52,21 @@ class Scored:
     handler: Answer
     cost: float
     seconds: float
+    grade: float | None
+    """The judge's score from 0 (F) to 3 (A), or None if it wasn't graded."""
+
+
+def average_grade(scored: list[Scored]) -> float | None:
+    """The judge's average over the graded claims, or None if none was graded."""
+    graded = [s.grade for s in scored if s.grade is not None]
+    return round(sum(graded) / len(graded), 3) if graded else None
 
 
 def measure(scored: list[Scored], run_seconds: float) -> Measures:
     """Score a whole evaluation: quality, cost and time."""
     count = len(scored) or 1
     return Measures(
+        grade=average_grade(scored),
         decision_accuracy=sum(s.agent.decision == s.handler.decision for s in scored)
         / count,
         accuracy=sum(is_right(s.agent, s.handler) for s in scored) / count,

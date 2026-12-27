@@ -3,7 +3,15 @@ import { Link, useParams } from "react-router";
 import { ApiError, api } from "../api";
 import { DecisionChip, RunChip, StatusChip } from "../components/Chips";
 import { Message } from "../components/Message";
-import { duration, modelCost, money, setLabels, share } from "../format";
+import {
+  check,
+  duration,
+  grade,
+  modelCost,
+  money,
+  setLabels,
+  share,
+} from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
 
 export function EvaluationPage() {
@@ -16,7 +24,7 @@ export function EvaluationPage() {
       return <p className="message">Evaluation not found</p>;
     return <Message error={error} />;
   }
-  const { run, measures, claims } = evaluation;
+  const { run, measures, judge_cost, claims } = evaluation;
   const misses = claims.filter((claim) => !claim.right).length;
 
   return (
@@ -42,6 +50,7 @@ export function EvaluationPage() {
           value={share(measures.decision_accuracy)}
         />
         <Measure name="Accuracy" value={share(measures.accuracy)} />
+        <Measure name="Grade" value={grade(measures.grade)} />
         <Measure
           name="Cost of mistakes"
           value={money(measures.cost_of_mistakes)}
@@ -59,6 +68,7 @@ export function EvaluationPage() {
           value={duration(measures.seconds_per_claim)}
         />
         <Measure name="Run time" value={duration(measures.run_seconds)} />
+        <Measure name="Judge's cost" value={modelCost(judge_cost)} />
       </section>
       <section className="panel table-scroll" aria-label="Claims">
         <table className="table">
@@ -73,6 +83,9 @@ export function EvaluationPage() {
               <th>Agent</th>
               <th className="num">Agent's payout</th>
               <th className="num">Mistake cost</th>
+              <th className="num">Grade</th>
+              <th>Same grounds</th>
+              <th>Same section</th>
               <th className="num">Time</th>
               <th className="num">Model cost</th>
               <th>Agent's reason</th>
@@ -101,6 +114,18 @@ export function EvaluationPage() {
                 </td>
                 <td className="num mono">{money(claim.agent_payout)}</td>
                 <td className="num mono">{money(claim.mistake_cost)}</td>
+                <td className="num mono nowrap">
+                  {claim.letter ? (
+                    <>
+                      <span className="grade-letter">{claim.letter}</span>{" "}
+                      {grade(claim.grade)}
+                    </>
+                  ) : (
+                    <span className="muted">Not graded</span>
+                  )}
+                </td>
+                <td>{check(claim.same_grounds)}</td>
+                <td>{check(claim.same_section)}</td>
                 <td className="num mono">{duration(claim.seconds)}</td>
                 <td className="num mono">{modelCost(claim.cost)}</td>
                 <td className="small">{claim.reason}</td>

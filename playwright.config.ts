@@ -1,10 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
 // The tests run their own backend, dashboard and stand-ins for the agent
-// service and Supabase Auth, on their own ports and database, so they never
+// service, the judge and Supabase Auth, on their own ports and database, so they never
 // touch the servers started by `npm run dev` or the real Supabase.
 export const AGENT_STAND_IN = "http://127.0.0.1:8003";
 export const AUTH_STAND_IN = "http://127.0.0.1:8005";
+export const JUDGE_STAND_IN = "http://127.0.0.1:8004";
 export const HANDLER_PASSWORD = "e2e-password";
 export const SIGNED_IN_AS_DANA = "e2e/.auth/dana.json";
 
@@ -27,6 +28,10 @@ export default defineConfig({
       url: `${AGENT_STAND_IN}/api/health`,
     },
     {
+      command: "node e2e/judge_stand_in.ts 8004",
+      url: `${JUDGE_STAND_IN}/health`,
+    },
+    {
       command: `node e2e/auth_stand_in.ts 8005 ${HANDLER_PASSWORD}`,
       url: `${AUTH_STAND_IN}/auth/v1/.well-known/jwks.json`,
     },
@@ -38,6 +43,8 @@ export default defineConfig({
         UNDERCOVER_DB: "e2e/undercover.db",
         UNDERCOVER_AGENT: AGENT_STAND_IN,
         VITE_SUPABASE_URL: AUTH_STAND_IN,
+        OPENROUTER_URL: JUDGE_STAND_IN,
+        OPENROUTER_API_KEY: "e2e-key",
       },
     },
     {

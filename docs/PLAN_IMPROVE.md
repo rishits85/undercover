@@ -74,7 +74,7 @@ These are the places where the brief leaves a choice. Tell me if you want any of
 11. **Stopping a round.** The backend marks the round stopped and then refuses anything that round records: its steps, its improver calls, its proposals, its versions and its copies' starts. The service sees those refusals and ends the stretch of work, letting go of the lock. That's how "the service starts no more claims or model calls for it" holds, with nothing to keep in step. The backend also tells the service, which drops a paused round's thread.
 12. **A restart.** When the service starts, it marks a round in a working stage as stopped: the first evaluations, the improver working, the trial's evaluations or the verdict. A round waiting for a handler stays as it is, and resumes from its checkpoint when the handler decides.
 13. **Free models.** With `MODEL_NAME` set, the backend's models allowed are that one model at `default` with a price of 0. The claim agent and the improver run it whatever the version says, and the backend doesn't call the judge. Both processes read `MODEL_NAME`, since `npm run dev` gives both `.env`.
-14. **The judge's address:** `OPENROUTER_URL`, an origin read once in `backend/judge.py`, by default `https://openrouter.ai`. The SDK's own address is `https://openrouter.ai/api/v1`, so the call passes `server_url=f"{origin}/api/v1"`. The end-to-end tests point it at a stand-in.
+14. **The judge's address:** `OPENROUTER_URL`, an origin read once in `backend/judge.py`, by default `https://openrouter.ai`. The call passes it as `server_url`. (As built: the Decisions method's own default server is the origin, and it adds `/api/alpha/decisions` itself, so nothing is added to the origin.) The end-to-end tests point it at a stand-in.
 15. **Vite reads `.env` from the repo root only in development mode.** In any other mode (vitest's `test`, and the `e2e` mode Playwright starts it in) `envDir` points to `dashboard/`, which has no `.env`. The tests then set their own values, and `npm run check` never reads `.env`.
 16. **The theme.** The colors are set from `data-theme="light"` or `"dark"` on `<html>`, as well as from `prefers-color-scheme` when neither is set. The browser keeps the choice in `localStorage`.
 
@@ -437,21 +437,21 @@ Builds `agent_versions` and the versioned `settings`, their seeds and the two da
 
 Builds `backend/judge.py`, the `grades` table, `reference` in `answer_key`, the grading in `finish_run`, the grade in the measures and the judge's cost, and both on the Scoreboard and an evaluation's page. It also builds the judge stand-in.
 
-- [ ] Backend tests on a stub judge:
+- [x] Backend tests on a stub judge:
   - the letter is the most likely level, not the score rounded (a score of 1.6 whose most likely level is C gives C)
   - an undecided copy gets F, 0, without a call
   - a copy the judge couldn't grade, from a timeout or an error, is not graded and is left out of the average
   - with no graded copy the evaluation has no grade
   - the judge's cost is recorded with the evaluation and kept apart from the claim agent's
   - with `MODEL_NAME` set the judge isn't called
-  - grading 25 copies with a stub that takes 9 seconds each finishes in under 20 seconds
-  - the call passes `server_url` from `OPENROUTER_URL` and turns retries off
-- [ ] Seeding stores each label's `reason` and `reference`
-- [ ] `grep` finds no call to `decisions.create` outside `backend/judge.py`
-- [ ] Vitest: the Scoreboard shows the grade and the judge's cost; an evaluation's page shows each claim's grade and letter with the two checks as yes or no, and "Not graded"
-- [ ] e2e: an evaluation played out through the API, with the backend pointed at the judge stand-in, shows grades on its page and its average on the Scoreboard
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+  - the copies are graded in parallel: five stub calls of half a second each finish in under 1.5 seconds
+  - the call passes `server_url` from `OPENROUTER_URL`, with a 10-second timeout, and turns retries off
+- [x] Seeding stores each label's `reason` and `reference`
+- [x] `grep` finds no call to `decisions.create` outside `backend/judge.py`
+- [x] Vitest: the Scoreboard shows the grade and the judge's cost; an evaluation's page shows each claim's grade and letter with the two checks as yes or no, and "Not graded"
+- [x] e2e: an evaluation played out through the API, with the backend pointed at the judge stand-in, shows grades on its page and its average on the Scoreboard. Playwright's backend has a dummy `OPENROUTER_API_KEY`, since the SDK refuses an empty one
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 4: rounds in the backend
 

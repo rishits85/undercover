@@ -60,14 +60,18 @@ test("an evaluation played out appears on the scoreboard and opens to its claims
   await expect(row.getByText("Finished")).toBeVisible();
   await expect(row.getByText("20%").first()).toBeVisible();
   await expect(row.getByText("$200.00")).toBeVisible();
+  await expect(row.getByText("2.10")).toBeVisible();
 
   await row.getByRole("link", { name: `Evaluation ${runId}` }).click();
   await expect(
     page.getByRole("heading", { name: `Evaluation ${runId}` }),
   ).toBeVisible();
   await expect(page.getByText("4 of 5 claims missed.")).toBeVisible();
+  await expect(page.getByLabel("Grade: 2.10")).toBeVisible();
   const claims = page.getByLabel("Claims");
   await expect(claims.getByText("Miss")).toHaveCount(4);
+  await expect(claims.getByText("B 2.10")).toHaveCount(5);
+  await expect(claims.getByRole("cell", { name: "Yes" })).toHaveCount(5);
   await claims.getByRole("link", { name: copies[0] }).click();
   await expect(page.getByText(/It never shows in the queue/)).toBeVisible();
 

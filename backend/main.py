@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 
 from fastapi import (
     APIRouter,
@@ -15,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
 
-from backend import agent_client
+from backend import agent_client, judge
 from backend.auth import Senior, SignedIn
 from backend.auth import router as auth_router
 from backend.configuration import find_version
@@ -34,6 +35,7 @@ from backend.database import (
     customers,
     decisions,
     feedback,
+    grades,
     handlers,
     held_out_claims,
     is_seeded,
@@ -48,6 +50,7 @@ from backend.database import (
     steps,
     work,
 )
+from backend.judge import ToGrade
 from backend.models import (
     Claim,
     ClaimId,
@@ -838,10 +841,12 @@ def add_run_claims(run_id: RunId, request: RunClaimsRequest, db: Database) -> Ru
 
 @router.post("/runs/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: RunId, request: FinishRunRequest, db: Database) -> Run:
-    """Finish a run, with a summary built from the records of its claims."""
+    """Finish a run, with a summary built from its records; grade an evaluation."""
     run = find_run(db, run_id)
     if run.status != "running":
         raise HTTPException(409, f"Run {run_id} has already finished")
+    if run.kind == "evaluation":
+        grade_copies(db, run_id)
     db.execute(
         update(runs)
         .where(runs.c.run_id == run_id)
@@ -928,6 +933,55 @@ def create_evaluation(request: CreateEvaluationRequest, db: Database) -> Run:
     return find_run(db, run_id)
 
 
+def copies_to_grade(db: Connection, run_id: int) -> list[ToGrade]:
+    """Return an evaluation's copies, each with the handler's decision beside the
+    agent's, as the judge reads them."""
+    rows = db.execute(
+        select(
+            claims.c.claim_id,
+            answer_key.c.decision.label("handler_decision"),
+            answer_key.c.reason.label("handler_reason"),
+            answer_key.c.reference,
+            decisions.c.decision,
+            decisions.c.reason,
+            decisions.c.section,
+        )
+        .join(answer_key, answer_key.c.claim_id == claims.c.copy_of)
+        .outerjoin(decisions, decisions.c.decision_id == claims.c.decision_id)
+        .where(claims.c.evaluation_id == run_id)
+    ).mappings()
+    return [
+        ToGrade(
+            claim_id=row["claim_id"],
+            handler={
+                "decision": row["handler_decision"],
+                "reason": row["handler_reason"],
+                "reference": row["reference"],
+            },
+            agent=None
+            if row["decision"] is None
+            else {
+                "decision": row["decision"],
+                "rationale": f"{row['reason']} ({row['section']})",
+            },
+        )
+        for row in rows
+    ]
+
+
+def grade_copies(db: Connection, run_id: int) -> None:
+    """Have the judge grade an evaluation's copies, keeping the grades it gave."""
+    found = judge.grade_evaluation(copies_to_grade(db, run_id))
+    graded = [
+        {"claim_id": claim_id, "run_id": run_id, **asdict(grade)}
+        for claim_id, grade in found.items()
+        if grade is not None
+    ]
+    db.execute(delete(grades).where(grades.c.run_id == run_id))
+    if graded:
+        db.execute(insert(grades), graded)
+
+
 def to_evaluation(db: Connection, run: Run) -> Evaluation:
     """Score an evaluation's copies against the handlers' decisions."""
     rows = db.execute(
@@ -937,9 +991,14 @@ def to_evaluation(db: Connection, run: Run) -> Evaluation:
             answer_key.c.decision.label("handler_decision"),
             answer_key.c.payout.label("handler_payout"),
             decisions.c.reason.label("agent_reason"),
+            grades.c.score,
+            grades.c.letter,
+            grades.c.same_grounds,
+            grades.c.same_section,
         )
         .join(answer_key, answer_key.c.claim_id == claims.c.copy_of)
         .outerjoin(decisions, decisions.c.decision_id == claims.c.decision_id)
+        .outerjoin(grades, grades.c.claim_id == claims.c.claim_id)
         .where(claims.c.evaluation_id == run.run_id)
     ).mappings()
     by_copy = {row["claim_id"]: row for row in rows}
@@ -948,7 +1007,7 @@ def to_evaluation(db: Connection, run: Run) -> Evaluation:
         key = by_copy[claim.claim_id]
         agent = Answer(claim.decision or "refer", claim.payout or 0.0)
         handler = Answer(key["handler_decision"], key["handler_payout"])
-        scored.append(Scored(agent, handler, claim.cost, claim.seconds))
+        scored.append(Scored(agent, handler, claim.cost, claim.seconds, key["score"]))
         found.append(
             EvaluationClaim(
                 claim_id=claim.claim_id,
@@ -964,9 +1023,23 @@ def to_evaluation(db: Connection, run: Run) -> Evaluation:
                 mistake_cost=mistake_cost(agent, handler),
                 cost=claim.cost,
                 seconds=claim.seconds,
+                grade=key["score"],
+                letter=key["letter"],
+                same_grounds=key["same_grounds"],
+                same_section=key["same_section"],
             )
         )
-    return Evaluation(run=run, measures=measure(scored, run.seconds), claims=found)
+    judge_cost = db.execute(
+        select(func.coalesce(func.sum(grades.c.cost), 0.0)).where(
+            grades.c.run_id == run.run_id
+        )
+    ).scalar_one()
+    return Evaluation(
+        run=run,
+        measures=measure(scored, run.seconds),
+        judge_cost=judge_cost,
+        claims=found,
+    )
 
 
 @router.get("/evaluations", operation_id="list_evaluations")

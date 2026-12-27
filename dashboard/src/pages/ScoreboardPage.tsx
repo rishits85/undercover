@@ -4,7 +4,15 @@ import { api, type Evaluation, type LabelledSet } from "../api";
 import { RunChip } from "../components/Chips";
 import { Message } from "../components/Message";
 import { StartForm } from "../components/StartForm";
-import { duration, modelCost, money, setLabels, share, time } from "../format";
+import {
+  duration,
+  grade,
+  modelCost,
+  money,
+  setLabels,
+  share,
+  time,
+} from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
 
 export function ScoreboardPage() {
@@ -83,15 +91,17 @@ function EvaluationTable({
           <th>State</th>
           <th className="num">Decision accuracy</th>
           <th className="num">Accuracy</th>
+          <th className="num">Grade</th>
           <th className="num">Cost of mistakes</th>
           <th className="num">Straight through</th>
           <th className="num">Model cost per claim</th>
           <th className="num">Time per claim</th>
           <th className="num">Run time</th>
+          <th className="num">Judge's cost</th>
         </tr>
       </thead>
       <tbody>
-        {evaluations.map(({ run, measures }) => (
+        {evaluations.map(({ run, measures, judge_cost }) => (
           <tr key={run.run_id}>
             <td>
               <Link to={`/scoreboard/${String(run.run_id)}`}>
@@ -114,11 +124,13 @@ function EvaluationTable({
             </td>
             <td className="num mono">{share(measures.decision_accuracy)}</td>
             <td className="num mono">{share(measures.accuracy)}</td>
+            <td className="num mono">{grade(measures.grade)}</td>
             <td className="num mono">{money(measures.cost_of_mistakes)}</td>
             <td className="num mono">{share(measures.straight_through)}</td>
             <td className="num mono">{modelCost(measures.cost_per_claim)}</td>
             <td className="num mono">{duration(measures.seconds_per_claim)}</td>
             <td className="num mono">{duration(measures.run_seconds)}</td>
+            <td className="num mono">{modelCost(judge_cost)}</td>
           </tr>
         ))}
       </tbody>

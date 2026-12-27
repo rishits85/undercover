@@ -811,3 +811,7 @@ button.secondary {
 .instructions-title {
   margin: 16px 0 8px;
 }
+
+.grade-letter {
+  font-weight: 700;
+}

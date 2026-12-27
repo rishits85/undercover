@@ -5,8 +5,9 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
+from openrouter.components import DecisionsResponse
 
-from backend import agent_client, auth
+from backend import agent_client, auth, judge
 from backend.database import seed
 from backend.main import app
 
@@ -92,3 +93,55 @@ SETTINGS = (
     "round_spending_limit",
     "improver_concurrency",
 )
+
+
+def jev_answer(
+    probabilities=(0.05, 0.1, 0.6, 0.25),
+    score=2.05,
+    grounds=0.9,
+    section=0.3,
+    cost=0.00002,
+):
+    """A response from Jev, with the grade's probabilities from F to A."""
+    return DecisionsResponse.model_validate(
+        {
+            "model": judge.JEV,
+            "answers": {
+                "grade": {
+                    "type": "score",
+                    "score": score,
+                    "probabilities": {
+                        str(level): p for level, p in enumerate(probabilities)
+                    },
+                },
+                "same_grounds": {"type": "noul", "noul": grounds},
+                "same_section": {"type": "noul", "noul": section},
+            },
+            "usage": {"input_tokens": 300, "output_tokens": 3, "cost": cost},
+        }
+    )
+
+
+class StubJev:
+    """Stands in for OpenRouter's Decisions endpoint, keeping what it was asked.
+
+    `answer` gives the response for a call's state, or raises to fail it."""
+
+    def __init__(self):
+        self.calls = []
+        self.answer = lambda state: jev_answer()
+        self.alpha = self
+        self.decisions = self
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.answer(kwargs["state"])
+
+
+@pytest.fixture(autouse=True)
+def jev(monkeypatch):
+    """Stand in for the judge, so no test calls it."""
+    stub = StubJev()
+    monkeypatch.setattr(judge, "client", lambda: stub)
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    return stub

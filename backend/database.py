@@ -213,9 +213,23 @@ answer_key = Table(
     Column("decision", String, nullable=False),
     Column("payout", Float, nullable=False),
     Column("reason", Text, nullable=False),
+    Column("reference", Text, nullable=False),
     Column("tiny", Boolean, nullable=False),
 )
-"""The handlers' decisions on both labelled sets. Only scoring reads it."""
+"""The handlers' decisions on both labelled sets. Only scoring and the judge read
+it, and the improver sees the evaluation set's."""
+grades = Table(
+    "grades",
+    metadata,
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("run_id", ForeignKey("runs.run_id"), nullable=False),
+    Column("score", Float, nullable=False),
+    Column("letter", String, nullable=False),
+    Column("same_grounds", Float, nullable=False),
+    Column("same_section", Float, nullable=False),
+    Column("cost", Float, nullable=False),
+)
+"""The judge's grade on each evaluation copy it graded."""
 model_calls = Table(
     "model_calls",
     metadata,
@@ -466,6 +480,7 @@ def seed() -> dict[str, int]:
                     "decision": d["decision"],
                     "payout": d["payout"],
                     "reason": d["reason"],
+                    "reference": d["reference"],
                     "tiny": d["tiny"],
                 }
                 for labelled_set, d in key

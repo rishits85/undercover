@@ -45,6 +45,7 @@ const run: Run = {
 const evaluation: Evaluation = {
   run,
   measures: {
+    grade: 1.84,
     decision_accuracy: 0.8,
     accuracy: 0.6,
     cost_of_mistakes: 1540,
@@ -53,6 +54,7 @@ const evaluation: Evaluation = {
     seconds_per_claim: 42,
     run_seconds: 90,
   },
+  judge_cost: 0.00011,
   claims: [
     {
       claim_id: "CLM-701007",
@@ -68,6 +70,10 @@ const evaluation: Evaluation = {
       mistake_cost: 0,
       cost: 0.01,
       seconds: 40,
+      grade: 2.31,
+      letter: "B",
+      same_grounds: 0.92,
+      same_section: 0.31,
     },
     {
       claim_id: "CLM-701017",
@@ -83,6 +89,10 @@ const evaluation: Evaluation = {
       mistake_cost: 1500,
       cost: 0.012,
       seconds: 44,
+      grade: null,
+      letter: null,
+      same_grounds: null,
+      same_section: null,
     },
   ],
 };
@@ -108,6 +118,7 @@ it("lists the evaluations with every measure", async () => {
   for (const value of [
     "80%",
     "60%",
+    "1.84",
     "$1,540.00",
     "92%",
     "$0.0100",
@@ -169,7 +180,14 @@ it("opens an evaluation to its claims, with the misses marked", async () => {
   expect(within(miss).getByText("Referred")).toBeDefined();
   expect(within(miss).getByText("Declined")).toBeDefined();
   expect(within(miss).getByText("$1,500.00")).toBeDefined();
+  expect(within(miss).getByText("Not graded")).toBeDefined();
+  expect(screen.getByLabelText("Grade: 1.84")).toBeDefined();
+  expect(screen.getByLabelText("Judge's cost: $0.0001")).toBeDefined();
   const right = claims.getByRole("row", { name: /CLM-701007/ });
+  const cells = within(right).getAllByRole("cell");
+  expect(cells.map((cell) => cell.textContent)).toEqual(
+    expect.arrayContaining(["B 2.31", "Yes", "No"]),
+  );
   expect(right.className).toBe("");
   expect(
     within(right)

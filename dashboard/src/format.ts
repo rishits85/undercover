@@ -118,3 +118,14 @@ export const versionLabels: Record<VersionStatus, string> = {
   rolled_back: "Rolled back",
   stopped: "Stopped",
 };
+
+// The judge's average or score, from 0 (F) to 3 (A), or "Not graded".
+export function grade(score: number | null): string {
+  return score === null ? "Not graded" : score.toFixed(2);
+}
+
+// One of the judge's checks, a probability, read as yes or no.
+export function check(probability: number | null): string {
+  if (probability === null) return "";
+  return probability >= 0.5 ? "Yes" : "No";
+}

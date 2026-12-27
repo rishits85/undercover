@@ -106,6 +106,7 @@ export interface Run {
 }
 
 export interface Measures {
+  grade: number | null;
   decision_accuracy: number;
   accuracy: number;
   cost_of_mistakes: number;
@@ -129,11 +130,16 @@ export interface EvaluationClaim {
   mistake_cost: number;
   cost: number;
   seconds: number;
+  grade: number | null;
+  letter: string | null;
+  same_grounds: number | null;
+  same_section: number | null;
 }
 
 export interface Evaluation {
   run: Run;
   measures: Measures;
+  judge_cost: number;
   claims: EvaluationClaim[];
 }
 

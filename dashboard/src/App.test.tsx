@@ -2,7 +2,15 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { Refusal, claim, history, policy, stubApi, summary } from "./testing";
+import {
+  Refusal,
+  callsTo,
+  claim,
+  history,
+  policy,
+  stubApi,
+  summary,
+} from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -115,7 +123,7 @@ it("says when a claim doesn't exist, and stops asking for it", async () => {
   renderAt("/claims/CLM-9999");
   expect(await screen.findByText("Claim not found")).toBeDefined();
   await vi.advanceTimersByTimeAsync(5000);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(callsTo(fetchMock, "/api/claims/CLM-9999")).toHaveLength(1);
   vi.useRealTimers();
 });
 
@@ -136,11 +144,11 @@ it("shows the agent's instructions read only", async () => {
     screen.getByRole("heading", { name: "Working a claim" }),
   ).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
 });
 
-it("says when a page doesn't exist", () => {
+it("says when a page doesn't exist", async () => {
   stubApi({});
   renderAt("/nowhere");
-  expect(screen.getByText("Page not found")).toBeDefined();
+  expect(await screen.findByText("Page not found")).toBeDefined();
 });

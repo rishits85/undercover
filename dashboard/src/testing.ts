@@ -1,5 +1,12 @@
 import { vi } from "vitest";
-import type { Claim, ClaimSummary, Policy, PreviousClaim } from "./api";
+import type {
+  Claim,
+  ClaimSummary,
+  Handler,
+  Policy,
+  PreviousClaim,
+  SignedInHandler,
+} from "./api";
 
 // Stands in for the backend: answers "METHOD /path" with the JSON given, or
 // with the status and detail given as an error, and a 404 for anything else.
@@ -12,9 +19,32 @@ export class Refusal {
   ) {}
 }
 
+export const dana: Handler = {
+  handler_id: "HND-01",
+  name: "Dana Whitfield",
+  role: "Senior Claims Handler",
+  email: "dana.whitfield@undercover.example",
+  can_approve_over_limit: true,
+};
+
+export const marcus: Handler = {
+  handler_id: "HND-02",
+  name: "Marcus Oyelaran",
+  role: "Claims Handler",
+  email: "marcus.oyelaran@undercover.example",
+  can_approve_over_limit: false,
+};
+
+export function signedInAs(handler: Handler): SignedInHandler {
+  return { handler, approval_limit: 1000 };
+}
+
+// Every page asks who is signed in: Dana Whitfield, unless the routes say.
 export function stubApi(routes: Routes) {
   const fetchMock = vi.fn((path: string, init?: RequestInit) => {
-    const answer = routes[`${init?.method ?? "GET"} ${path}`];
+    const key = `${init?.method ?? "GET"} ${path}`;
+    const defaults: Routes = { "GET /api/me": signedInAs(dana) };
+    const answer = key in routes ? routes[key] : defaults[key];
     if (answer === undefined)
       return Promise.resolve(
         Response.json({ detail: "Not found" }, { status: 404 }),
@@ -111,3 +141,8 @@ export const history: PreviousClaim[] = [
     amount_paid: 140,
   },
 ];
+
+// The calls the stub had for one path, leaving out who is signed in.
+export function callsTo(fetchMock: ReturnType<typeof stubApi>, path: string) {
+  return fetchMock.mock.calls.filter(([called]) => called === path);
+}

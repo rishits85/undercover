@@ -1,20 +1,30 @@
 import { type SyntheticEvent, useState } from "react";
 import { api } from "../api";
-import { useLoad } from "../useLoad";
+import { money } from "../format";
+import { useSignedIn } from "../signedIn";
 
+// A held payout is signed off by the signed-in handler, if they can sign off
+// payouts over the limit. Anyone else is told why they can't.
 export function SignOffForm({
   claimId,
   onSignedOff,
 }: Readonly<{ claimId: string; onSignedOff: () => void }>) {
-  const { data: handlers } = useLoad(api.listHandlers);
-  const [handlerId, setHandlerId] = useState("");
+  const { handler, approval_limit } = useSignedIn();
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
+
+  if (!handler.can_approve_over_limit)
+    return (
+      <p className="notice" role="note">
+        {handler.name} can&apos;t sign off payouts over {money(approval_limit)}.
+        A senior handler needs to sign this off.
+      </p>
+    );
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     setSending(true);
-    api.signOff(claimId, handlerId).then(onSignedOff, (reason: unknown) => {
+    api.signOff(claimId).then(onSignedOff, (reason: unknown) => {
       setError(reason instanceof Error ? reason.message : "Sign-off failed");
       setSending(false);
     });
@@ -22,28 +32,8 @@ export function SignOffForm({
 
   return (
     <form className="handler-form" onSubmit={submit}>
-      <label>
-        Handler
-        <select
-          value={handlerId}
-          onChange={(event) => {
-            setHandlerId(event.target.value);
-          }}
-        >
-          <option value="" disabled>
-            Choose a handler
-          </option>
-          {handlers
-            ?.filter((handler) => handler.can_approve_over_limit)
-            .map((handler) => (
-              <option key={handler.handler_id} value={handler.handler_id}>
-                {handler.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <button type="submit" disabled={!handlerId || sending}>
-        Sign off
+      <button type="submit" disabled={sending}>
+        Sign off as {handler.name}
       </button>
       {error && (
         <p className="form-error" role="alert">

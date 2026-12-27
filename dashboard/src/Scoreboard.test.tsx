@@ -98,6 +98,7 @@ it("lists the evaluations with every measure", async () => {
   });
   renderAt("/scoreboard");
   const table = within(await screen.findByLabelText("Evaluations"));
+  await table.findByText("Evaluation 6");
   const rows = table.getAllByRole("row").slice(1);
   expect(
     rows.map((row) => within(row).getAllByRole("cell")[0].textContent),

@@ -99,7 +99,7 @@ These are the places where the brief leaves a choice. Tell me if you want any of
 | Operation | Route | Needs |
 |---|---|---|
 | `get_signed_in_handler` (new) | `GET /api/me` | a signed-in handler. Returns the handler and what they may do |
-| `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` | a senior handler. Body `{}`, no `handler_id` |
+| `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` | a senior handler. No body |
 | `request_rerun` | `POST /api/claims/{claim_id}/rerun` | a signed-in handler. Body `{feedback}` |
 | `request_dispatch`, `request_evaluation` | as today | a signed-in handler |
 
@@ -394,20 +394,20 @@ The existing pages get these small improvements only, and none of them changes h
 
 Builds the backend split (decision 1), `backend/auth.py`, the handlers' emails and the two changes in `handlers.json`, the token on every action, the sign-in page, `RequireSignIn`, the header, and the sign-off and send-back by the signed-in handler. It also builds the Auth stand-in and the one sign-in for every end-to-end spec.
 
-- [ ] Backend tests, with tokens signed by a test key:
+- [x] Backend tests, with tokens signed by a test key:
   - `request_dispatch`, `request_evaluation`, `sign_off_claim` and `request_rerun` each refuse a missing token, an expired token, a token for the wrong audience and one signed by another key, with a 401
   - an email that isn't a handler's gets a 403
   - Marcus Oyelaran's sign-off of a payout over the limit gets a 403 that says why, and nothing is recorded
   - Dana Whitfield's sign-off records her name and time
   - a send-back records the signed-in handler
   - `get_signed_in_handler` returns the handler and whether they can sign off over the limit
-- [ ] Seeding stores each handler's email, and Marcus and Priya can't sign off over the limit
-- [ ] The API-rules test passes, and the bodies of `sign_off_claim` and `request_rerun` refuse a `handler_id`
-- [ ] Vitest: the sign-in page signs in and shows Supabase's error; an unsigned visitor to any page is sent to sign in; the header shows the handler and signs out; the sign-off form says what Marcus can't do and has no button; the token goes with each action
-- [ ] e2e, on the Auth stand-in: signing in shows the queue with the handler in the header; signing out goes back to the sign-in page; the existing specs pass signed in; a sign-off as Dana reaches the agent stand-in as today
-- [ ] `grep` finds no Supabase URL, `createClient` or `/auth/v1` in `dashboard/src` outside `auth.ts`
-- [ ] Review checklist from `docs/PROCESS.md` passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Seeding stores each handler's email, and Marcus and Priya can't sign off over the limit
+- [x] The API-rules test passes. `sign_off_claim` takes no body, and `request_rerun`'s body refuses a `handler_id`
+- [x] Vitest: the sign-in page signs in and shows Supabase's error; an unsigned visitor to any page is sent to sign in; the header shows the handler and signs out; the sign-off form says what Marcus can't do and has no button; the token goes with each action
+- [x] e2e, on the Auth stand-in: signing in shows the queue with the handler in the header; signing out goes back to the sign-in page; the existing specs pass signed in; a sign-off as Dana reaches the agent stand-in as today
+- [x] `grep` finds no Supabase URL, `createClient` or `/auth/v1` in `dashboard/src` outside `auth.ts`
+- [x] Review checklist from `docs/PROCESS.md` passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 2: the configuration's versions and the Settings page
 

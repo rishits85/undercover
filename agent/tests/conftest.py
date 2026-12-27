@@ -7,9 +7,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, checkpoints
 from backend.main import app
-from backend.tests.conftest import agent_calls, client, database
+from backend.tests.conftest import agent_calls, client, database, test_signing_key
 
-__all__ = ["agent_calls", "client", "database"]
+__all__ = ["agent_calls", "client", "database", "test_signing_key"]
 
 
 @pytest.fixture(autouse=True)

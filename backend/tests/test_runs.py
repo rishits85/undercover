@@ -145,9 +145,7 @@ def test_a_decision_resets_the_failure_count(client):
     start(client, "CLM-1001", "t2")
     decision = {"decision": "refer", "payout": 0, "section": "S", "reason": "R"}
     client.post("/api/claims/CLM-1001/decision", json=decision)
-    client.post(
-        "/api/claims/CLM-1001/rerun", json={"handler_id": "HND-01", "feedback": "F"}
-    )
+    client.post("/api/claims/CLM-1001/rerun", json={"feedback": "F"})
     assert fail(client, "CLM-1001", "t3")["status"] == "failed"
 
 

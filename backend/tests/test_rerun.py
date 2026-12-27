@@ -1,5 +1,7 @@
 import pytest
 
+from backend.tests.conftest import MARCUS, signed_in
+
 
 def start(client, claim_id, thread_id="t-1"):
     return client.post(f"/api/claims/{claim_id}/start", json={"thread_id": thread_id})
@@ -21,10 +23,11 @@ def pay(client, claim_id, amount):
     return client.post(f"/api/claims/{claim_id}/payment", json={"amount": amount})
 
 
-def rerun(client, claim_id, handler_id="HND-02", feedback="The hotel receipt is real."):
+def rerun(client, claim_id, feedback="The hotel receipt is real.", email=MARCUS):
     return client.post(
         f"/api/claims/{claim_id}/rerun",
-        json={"handler_id": handler_id, "feedback": feedback},
+        json={"feedback": feedback},
+        headers=signed_in(email),
     )
 
 
@@ -78,7 +81,6 @@ def test_rerun_unknown_ids_and_empty_feedback(client):
     start(client, "CLM-1001")
     decide(client, "CLM-1001", "refer", 0)
     assert rerun(client, "CLM-9999").status_code == 404
-    assert rerun(client, "CLM-1001", handler_id="HND-99").status_code == 404
     assert rerun(client, "CLM-1001", feedback="").status_code == 422
 
 
@@ -117,9 +119,7 @@ def test_a_rerun_over_the_limit_signs_off_the_top_up(client):
     start(client, "CLM-1001", "t-2")
     decide(client, "CLM-1001", "approve", 1350)
     assert pay(client, "CLM-1001", 930).status_code == 403
-    signed = client.post(
-        "/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"}
-    ).json()
+    signed = client.post("/api/claims/CLM-1001/sign-off").json()
     assert signed["status"] == "in_progress"
     claim = pay(client, "CLM-1001", 930).json()
     assert claim["status"] == "decided"
@@ -135,14 +135,12 @@ def test_a_rerun_over_the_limit_signs_off_the_top_up(client):
 def test_signing_off_with_nothing_left_to_pay(client):
     start(client, "CLM-1001")
     decide(client, "CLM-1001", "approve", 1350)
-    client.post("/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"})
+    client.post("/api/claims/CLM-1001/sign-off")
     pay(client, "CLM-1001", 1350)
     rerun(client, "CLM-1001")
     start(client, "CLM-1001", "t-2")
     decide(client, "CLM-1001", "approve", 1200)
-    claim = client.post(
-        "/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"}
-    ).json()
+    claim = client.post("/api/claims/CLM-1001/sign-off").json()
     assert claim["status"] == "decided"
     assert claim["payment"] is None
     assert claim["amount_paid"] == 1350

@@ -576,3 +576,81 @@ p {
 .run {
   margin-bottom: 20px;
 }
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.signed-in-name {
+  font-weight: 600;
+}
+
+button.secondary {
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--inset);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.notice {
+  margin-top: 12px;
+  background: color-mix(in srgb, var(--cerulean) 16%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.sign-in-page {
+  display: grid;
+  justify-items: center;
+  padding-top: 48px;
+}
+
+.sign-in {
+  width: min(420px, 100%);
+}
+
+.stacked-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.stacked-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stacked-form input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.stacked-form button {
+  font: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 16px;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+.stacked-form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

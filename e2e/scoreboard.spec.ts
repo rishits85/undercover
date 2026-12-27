@@ -30,11 +30,6 @@ test("an evaluation played out appears on the scoreboard and opens to its claims
   page,
   request,
 }) => {
-  await page.goto("/");
-  const waiting = await page
-    .getByLabel(/^Waiting: /)
-    .getAttribute("aria-label");
-
   const run = await send(request, "/api/evaluations", {
     labelled_set: "evaluation",
     tiny: true,
@@ -75,9 +70,10 @@ test("an evaluation played out appears on the scoreboard and opens to its claims
   await claims.getByRole("link", { name: copies[0] }).click();
   await expect(page.getByText(/It never shows in the queue/)).toBeVisible();
 
+  // The other specs work queue claims at the same time, so this checks the
+  // copies stay out of the queue rather than comparing its counts.
   await page.goto("/");
-  await expect(page.getByLabel(/^Waiting: /)).toHaveAttribute(
-    "aria-label",
-    waiting ?? "",
-  );
+  await expect(page.locator("tbody tr")).toHaveCount(25);
+  for (const copy of copies)
+    await expect(page.getByRole("link", { name: copy })).toHaveCount(0);
 });

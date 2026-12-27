@@ -78,14 +78,10 @@ def test_nobody_signs_off_or_sends_back_a_copy(client):
         f"/api/claims/{copy}/decision",
         json={"decision": "approve", "payout": 1350, "section": "S", "reason": "R"},
     )
-    sign_off = client.post(
-        f"/api/claims/{copy}/sign-off", json={"handler_id": "HND-01"}
-    )
+    sign_off = client.post(f"/api/claims/{copy}/sign-off")
     assert sign_off.status_code == 409
     assert "copy in evaluation" in sign_off.json()["detail"]
-    rerun = client.post(
-        f"/api/claims/{copy}/rerun", json={"handler_id": "HND-01", "feedback": "F"}
-    )
+    rerun = client.post(f"/api/claims/{copy}/rerun", json={"feedback": "F"})
     assert rerun.status_code == 409
 
 

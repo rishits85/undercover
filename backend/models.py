@@ -26,7 +26,6 @@ CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
 RunId = Annotated[int, Path(ge=1)]
 WorkId = Annotated[int, Path(ge=1)]
 SectionNumber = Annotated[int, Path(ge=0)]
-HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
 Dollars = Annotated[float, Field(allow_inf_nan=False)]
 
 
@@ -170,7 +169,13 @@ class Handler(BaseModel):
     handler_id: str
     name: str
     role: str
+    email: str
     can_approve_over_limit: bool
+
+
+class SignedInHandler(BaseModel):
+    handler: Handler
+    approval_limit: float
 
 
 class Step(BaseModel):
@@ -230,12 +235,7 @@ class PaymentRequest(RequestBody):
     amount: Dollars = Field(gt=0, description="The approved payout in US dollars")
 
 
-class SignOffRequest(RequestBody):
-    handler_id: HandlerId
-
-
 class RerunRequest(RequestBody):
-    handler_id: HandlerId
     feedback: str = Field(
         min_length=1,
         max_length=4000,

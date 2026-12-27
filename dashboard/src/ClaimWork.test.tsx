@@ -9,9 +9,17 @@ import {
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Claim, Decision, Handler, Step } from "./api";
+import type { Claim, Decision, Step } from "./api";
 import { time } from "./format";
-import { Refusal, claim, history, policy, stubApi } from "./testing";
+import {
+  Refusal,
+  claim,
+  history,
+  marcus,
+  policy,
+  signedInAs,
+  stubApi,
+} from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -20,21 +28,6 @@ afterEach(() => {
 });
 
 const decidedAt = "2026-09-27T17:06:16+00:00";
-
-const handlers: Handler[] = [
-  {
-    handler_id: "HND-01",
-    name: "Dana Whitfield",
-    role: "Senior Claims Handler",
-    can_approve_over_limit: true,
-  },
-  {
-    handler_id: "HND-04",
-    name: "Sam Trainee",
-    role: "Trainee",
-    can_approve_over_limit: false,
-  },
-];
 
 const steps: Step[] = [
   {
@@ -66,7 +59,6 @@ function showClaim(shown: Claim, stepsShown: Step[] = []) {
     "GET /api/claims/CLM-1002/steps": stepsShown,
     "GET /api/policies/POL-2002": policy,
     "GET /api/customers/CUS-3002/claims": history,
-    "GET /api/handlers": handlers,
   };
   const fetchMock = stubApi(routes);
   render(
@@ -193,12 +185,9 @@ it("lets a handler sign off a held payment", async () => {
   const { routes, fetchMock } = showClaim(held);
   const panel = await decisionPanel();
   expect(panel.getByText(/waits for a handler's sign-off/)).toBeDefined();
-  const button = panel.getByRole("button", { name: "Sign off" });
-  expect(button).toHaveProperty("disabled", true);
-
-  const select = panel.getByRole("combobox", { name: "Handler" });
-  expect(await within(select).findByText("Dana Whitfield")).toBeDefined();
-  expect(within(select).queryByText("Sam Trainee")).toBeNull();
+  const button = panel.getByRole("button", {
+    name: "Sign off as Dana Whitfield",
+  });
 
   const signedOff: Claim = {
     ...held,
@@ -211,7 +200,6 @@ it("lets a handler sign off a held payment", async () => {
     },
   };
   routes["POST /api/claims/CLM-1002/sign-off"] = signedOff;
-  fireEvent.change(select, { target: { value: "HND-01" } });
   routes["GET /api/claims/CLM-1002"] = signedOff;
   fireEvent.click(button);
 
@@ -221,12 +209,27 @@ it("lets a handler sign off a held payment", async () => {
   expect(
     panel.getByText(`Signed off by Dana Whitfield at ${time(decidedAt)}`),
   ).toBeDefined();
-  expect(panel.queryByRole("button", { name: "Sign off" })).toBeNull();
+  expect(panel.queryByRole("button", { name: /Sign off/ })).toBeNull();
   const [, init] = fetchMock.mock.calls.find(
     ([path, request]) =>
       path === "/api/claims/CLM-1002/sign-off" && request?.method === "POST",
   ) ?? [undefined, undefined];
-  expect(init?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
+  expect(init?.body).toBeUndefined();
+  expect(new Headers(init?.headers).get("Authorization")).toBe(
+    "Bearer test-token",
+  );
+});
+
+it("tells a handler who can't sign off over the limit why", async () => {
+  const { routes } = showClaim(held);
+  routes["GET /api/me"] = signedInAs(marcus);
+  const panel = await decisionPanel();
+  expect(
+    panel.getByText(
+      "Marcus Oyelaran can't sign off payouts over $1,000.00. A senior handler needs to sign this off.",
+    ),
+  ).toBeDefined();
+  expect(panel.queryByRole("button", { name: /Sign off/ })).toBeNull();
 });
 
 it("shows who signed off a payment and when", async () => {
@@ -253,10 +256,9 @@ it("shows why a sign-off was refused", async () => {
     409,
     "Claim CLM-1002 is not waiting for sign-off",
   );
-  const select = panel.getByRole("combobox", { name: "Handler" });
-  await within(select).findByText("Dana Whitfield");
-  fireEvent.change(select, { target: { value: "HND-01" } });
-  fireEvent.click(panel.getByRole("button", { name: "Sign off" }));
+  fireEvent.click(
+    panel.getByRole("button", { name: "Sign off as Dana Whitfield" }),
+  );
   expect((await panel.findByRole("alert")).textContent).toBe(
     "Claim CLM-1002 is not waiting for sign-off",
   );

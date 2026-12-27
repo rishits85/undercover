@@ -47,9 +47,7 @@ def thread(client, claim_id) -> RunnableConfig:
 
 
 def sign_off(client, claim_id):
-    response = client.post(
-        f"/api/claims/{claim_id}/sign-off", json={"handler_id": "HND-01"}
-    )
+    response = client.post(f"/api/claims/{claim_id}/sign-off")
     assert response.status_code == 200
 
 

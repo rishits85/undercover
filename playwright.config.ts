@@ -1,19 +1,34 @@
 import { defineConfig } from "@playwright/test";
 
-// The tests run their own backend, dashboard and a stand-in for the agent
-// service, on their own ports and database, so they never touch the servers
-// started by `npm run dev`.
+// The tests run their own backend, dashboard and stand-ins for the agent
+// service and Supabase Auth, on their own ports and database, so they never
+// touch the servers started by `npm run dev` or the real Supabase.
 export const AGENT_STAND_IN = "http://127.0.0.1:8003";
+export const AUTH_STAND_IN = "http://127.0.0.1:8005";
+export const HANDLER_PASSWORD = "e2e-password";
+export const SIGNED_IN_AS_DANA = "e2e/.auth/dana.json";
 
 export default defineConfig({
   testDir: "e2e",
   outputDir: "e2e/test-results",
   reporter: "list",
   use: { baseURL: "http://localhost:5174" },
+  projects: [
+    { name: "sign-in", testMatch: /sign_in\.setup\.ts/ },
+    {
+      name: "dashboard",
+      dependencies: ["sign-in"],
+      use: { storageState: SIGNED_IN_AS_DANA },
+    },
+  ],
   webServer: [
     {
       command: "node e2e/agent_stand_in.ts 8003",
       url: `${AGENT_STAND_IN}/api/health`,
+    },
+    {
+      command: `node e2e/auth_stand_in.ts 8005 ${HANDLER_PASSWORD}`,
+      url: `${AUTH_STAND_IN}/auth/v1/.well-known/jwks.json`,
     },
     {
       command:
@@ -22,12 +37,17 @@ export default defineConfig({
       env: {
         UNDERCOVER_DB: "e2e/undercover.db",
         UNDERCOVER_AGENT: AGENT_STAND_IN,
+        VITE_SUPABASE_URL: AUTH_STAND_IN,
       },
     },
     {
-      command: "npx vite dashboard --port 5174 --strictPort",
+      command: "npx vite dashboard --port 5174 --strictPort --mode e2e",
       url: "http://localhost:5174",
-      env: { UNDERCOVER_API: "http://127.0.0.1:8001" },
+      env: {
+        UNDERCOVER_API: "http://127.0.0.1:8001",
+        VITE_SUPABASE_URL: AUTH_STAND_IN,
+        VITE_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+      },
     },
   ],
 });

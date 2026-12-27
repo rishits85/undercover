@@ -31,7 +31,7 @@ def work(claim_id, decision, payout, *extra):
 def send_back(client, claim_id):
     response = client.post(
         f"/api/claims/{claim_id}/rerun",
-        json={"handler_id": "HND-03", "feedback": FEEDBACK},
+        json={"feedback": FEEDBACK},
     )
     assert response.status_code == 200
 

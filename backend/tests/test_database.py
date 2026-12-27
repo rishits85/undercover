@@ -5,8 +5,8 @@ import time
 import httpx
 from sqlalchemy.pool import NullPool, QueuePool
 
+from backend import connection, main
 from backend import database as tables
-from backend import main
 
 URL = "postgresql://postgres.ref:secret@pooler.example.com:5432/postgres"
 
@@ -59,7 +59,7 @@ class CountingEngine:
 
 def test_many_requests_at_once_wait_for_a_connection_without_a_thread(monkeypatch):
     counting = CountingEngine(tables.engine())
-    monkeypatch.setattr(main, "engine", lambda: counting)
+    monkeypatch.setattr(connection, "engine", lambda: counting)
 
     async def many():
         transport = httpx.ASGITransport(app=main.app)

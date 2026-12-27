@@ -54,6 +54,7 @@ handlers = Table(
     Column("handler_id", String, primary_key=True),
     Column("name", String, nullable=False),
     Column("role", String, nullable=False),
+    Column("email", String, nullable=False, unique=True),
     Column("can_approve_over_limit", Boolean, nullable=False),
 )
 customers = Table(

@@ -36,9 +36,6 @@ test("a handler sends a claim back and the agent works it again", async ({
 
   const form = page.getByRole("region", { name: "Send back to the agent" });
   await form
-    .getByRole("combobox", { name: "Handler" })
-    .selectOption({ label: "Priya Raman" });
-  await form
     .getByRole("textbox", { name: "Feedback" })
     .fill("The customer also paid for meals during the delay.");
   await form.getByRole("button", { name: "Send back to the agent" }).click();
@@ -72,7 +69,7 @@ test("a handler sends a claim back and the agent works it again", async ({
   await expect(
     history.getByText("The delay is covered for 150 dollars."),
   ).toBeVisible();
-  await expect(history.getByText("Feedback from Priya Raman")).toBeVisible();
+  await expect(history.getByText("Feedback from Dana Whitfield")).toBeVisible();
 
   const steps = page.getByRole("region", { name: "Agent at work" });
   await expect(steps.getByRole("heading", { level: 3 })).toHaveText([

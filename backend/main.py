@@ -1,36 +1,37 @@
 """The UnderCover backend."""
 
-import asyncio
 import json
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
-from weakref import WeakKeyDictionary
 
 from fastapi import (
     APIRouter,
     BackgroundTasks,
-    Depends,
     FastAPI,
     HTTPException,
     Request,
 )
-from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
 
 from backend import agent_client
+from backend.auth import Senior, SignedIn
+from backend.auth import router as auth_router
+from backend.connection import (
+    Database,
+    dollars,
+    now,
+    precise_now,
+    seconds_between,
+)
 from backend.database import (
-    MAX_CONNECTIONS,
     answer_key,
     claim_view,
     claims,
     customers,
     decisions,
-    engine,
     feedback,
     handlers,
     held_out_claims,
@@ -43,7 +44,6 @@ from backend.database import (
     runs,
     sections,
     seed,
-    settings,
     steps,
     work,
 )
@@ -85,7 +85,6 @@ from backend.models import (
     Section,
     SectionNumber,
     SectionTitle,
-    SignOffRequest,
     StartRequest,
     Step,
     StepRequest,
@@ -95,6 +94,7 @@ from backend.models import (
 )
 from backend.payout import work_out_payout
 from backend.scoring import Answer, Scored, is_right, measure, mistake_cost
+from backend.settings import approval_limit
 from backend.summary import build_summary
 
 HERE = Path(__file__).parent
@@ -120,67 +120,6 @@ async def refuse_invalid_request(
     """Refuse an invalid request with a 422, without echoing its input back."""
     detail = [{key: e[key] for key in ("loc", "msg", "type")} for e in error.errors()]
     return JSONResponse({"detail": detail}, status_code=422)
-
-
-GATES: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
-    WeakKeyDictionary()
-)
-
-
-def connection_gate() -> asyncio.Semaphore:
-    """Return the server's gate to its connections, one per event loop.
-
-    A request waits at the gate without holding one of the server's threads, so
-    the requests that hold the connections always have a thread to finish on.
-    Waiting inside the pool instead held a thread each, and with more claim
-    agents than threads every thread waited and nothing finished.
-    """
-    loop = asyncio.get_running_loop()
-    if loop not in GATES:
-        GATES[loop] = asyncio.Semaphore(MAX_CONNECTIONS)
-    return GATES[loop]
-
-
-async def database() -> AsyncIterator[Connection]:
-    """Open the database for one request and commit if the request succeeds."""
-    async with connection_gate():
-        connection = await run_in_threadpool(engine().connect)
-        try:
-            yield connection
-            await run_in_threadpool(connection.commit)
-        finally:
-            await run_in_threadpool(connection.close)
-
-
-Database = Annotated[Connection, Depends(database)]
-
-
-def now() -> str:
-    """Return the current time in UTC, to the second."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def precise_now() -> str:
-    """Return the current time in UTC, to the millisecond, for timing work."""
-    return datetime.now(UTC).isoformat(timespec="milliseconds")
-
-
-def seconds_between(started_at: str, finished_at: str | None) -> float | None:
-    """Return the seconds from one time to another, or None if not finished."""
-    if finished_at is None:
-        return None
-    started = datetime.fromisoformat(started_at)
-    return round((datetime.fromisoformat(finished_at) - started).total_seconds(), 3)
-
-
-def dollars(amount: float) -> str:
-    """Format an amount like $1,250.00."""
-    return f"${amount:,.2f}"
-
-
-def approval_limit(db: Connection) -> float:
-    """Return the largest payout that can be paid without a handler's sign-off."""
-    return db.execute(select(settings.c.payout_approval_limit)).scalar_one()
 
 
 def find_claim(db: Connection, claim_id: str) -> RowMapping:
@@ -689,18 +628,6 @@ def top_up(claim: RowMapping) -> float:
     return round(claim["payout"] - claim["amount_paid"], 2)
 
 
-def find_handler(db: Connection, handler_id: str) -> Handler:
-    """Return one handler, or raise a 404."""
-    row = (
-        db.execute(select(handlers).where(handlers.c.handler_id == handler_id))
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        raise HTTPException(404, f"Handler {handler_id} not found")
-    return Handler(**row)
-
-
 @router.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim:
     """Pay an approval what is left to pay, once any sign-off it needs is given."""
@@ -759,7 +686,7 @@ def refuse_a_copy(claim: RowMapping) -> None:
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(
     claim_id: ClaimId,
-    request: SignOffRequest,
+    handler: Senior,
     db: Database,
     background_tasks: BackgroundTasks,
 ) -> Claim:
@@ -768,12 +695,6 @@ def sign_off_claim(
     refuse_a_copy(claim)
     if claim["status"] != "waiting_for_sign_off":
         raise HTTPException(409, f"Claim {claim_id} is not waiting for sign-off")
-    handler = find_handler(db, request.handler_id)
-    if not handler.can_approve_over_limit:
-        raise HTTPException(
-            403,
-            f"{handler.name} can't sign off payouts over {dollars(approval_limit(db))}",
-        )
     db.execute(
         update(decisions)
         .where(decisions.c.decision_id == claim["decision_id"])
@@ -789,13 +710,14 @@ def sign_off_claim(
 
 
 @router.post("/claims/{claim_id}/rerun", operation_id="request_rerun")
-def request_rerun(claim_id: ClaimId, request: RerunRequest, db: Database) -> Claim:
+def request_rerun(
+    claim_id: ClaimId, request: RerunRequest, handler: SignedIn, db: Database
+) -> Claim:
     """Send a decided claim back to the queue with a handler's feedback."""
     claim = find_claim(db, claim_id)
     refuse_a_copy(claim)
     if claim["status"] not in ("decided", "waiting_for_sign_off"):
         raise HTTPException(409, f"Claim {claim_id} has not been decided")
-    handler = find_handler(db, request.handler_id)
     db.execute(
         insert(feedback).values(
             claim_id=claim_id,
@@ -1088,7 +1010,7 @@ def ask_the_agent_to_start(start: Callable[[], None]) -> dict[str, str]:
 
 
 @router.post("/dispatch-requests", operation_id="request_dispatch", status_code=202)
-def request_dispatch(request: DispatchRequest) -> dict[str, str]:
+def request_dispatch(request: DispatchRequest, _: SignedIn) -> dict[str, str]:
     """Ask the agent's service to start a dispatch with N claim agents at once."""
     return ask_the_agent_to_start(
         lambda: agent_client.start_dispatch(request.concurrency)
@@ -1096,7 +1018,7 @@ def request_dispatch(request: DispatchRequest) -> dict[str, str]:
 
 
 @router.post("/evaluation-requests", operation_id="request_evaluation", status_code=202)
-def request_evaluation(request: EvaluationRequest) -> dict[str, str]:
+def request_evaluation(request: EvaluationRequest, _: SignedIn) -> dict[str, str]:
     """Ask the agent's service to start an evaluation on a labelled set."""
     return ask_the_agent_to_start(
         lambda: agent_client.start_evaluation(
@@ -1118,3 +1040,4 @@ def stop_unfinished_runs(db: Database) -> list[Run]:
 
 
 app.include_router(router)
+app.include_router(auth_router)

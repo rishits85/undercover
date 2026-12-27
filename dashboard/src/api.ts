@@ -1,3 +1,5 @@
+import { auth } from "./auth";
+
 export type Status =
   | "waiting"
   | "in_progress"
@@ -195,7 +197,13 @@ export interface Handler {
   handler_id: string;
   name: string;
   role: string;
+  email: string;
   can_approve_over_limit: boolean;
+}
+
+export interface SignedInHandler {
+  handler: Handler;
+  approval_limit: number;
 }
 
 export interface Step {
@@ -215,8 +223,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
+// Every request carries the signed-in handler's token, which the backend checks
+// on every action.
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await auth.accessToken();
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(path, { ...init, headers });
   if (!response.ok) {
     const body = (await response.json()) as { detail?: unknown };
     const detail =
@@ -226,7 +239,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-function post<T>(path: string, body: object): Promise<T> {
+function post<T>(path: string, body?: object): Promise<T> {
+  if (body === undefined) return request<T>(path, { method: "POST" });
   return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -269,12 +283,8 @@ export const api = {
   listEvaluations: () => request<Evaluation[]>("/api/evaluations"),
   getEvaluation: (runId: string) =>
     request<Evaluation>(`/api/evaluations/${encodeURIComponent(runId)}`),
-  listHandlers: () => request<Handler[]>("/api/handlers"),
-  signOff: (claimId: string, handlerId: string) =>
-    post<Claim>(`${claimPath(claimId)}/sign-off`, { handler_id: handlerId }),
-  rerun: (claimId: string, handlerId: string, feedback: string) =>
-    post<Claim>(`${claimPath(claimId)}/rerun`, {
-      handler_id: handlerId,
-      feedback,
-    }),
+  getSignedInHandler: () => request<SignedInHandler>("/api/me"),
+  signOff: (claimId: string) => post<Claim>(`${claimPath(claimId)}/sign-off`),
+  rerun: (claimId: string, feedback: string) =>
+    post<Claim>(`${claimPath(claimId)}/rerun`, { feedback }),
 };

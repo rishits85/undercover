@@ -35,7 +35,7 @@ def test_a_sign_off_reaching_the_service_pays_the_claim(monkeypatch, client, age
     stub = model(call("get_claim"), decision(payout=1350.0), AIMessage("Approved."))
     monkeypatch.setattr(provider, "model", lambda: stub)
     harness.run_claim_graph("CLM-1002", "t-1")
-    client.post("/api/claims/CLM-1002/sign-off", json={"handler_id": "HND-01"})
+    client.post("/api/claims/CLM-1002/sign-off")
 
     assert agent.post("/api/claims/CLM-1002/resume").status_code == 202
     claim = client.get("/api/claims/CLM-1002").json()

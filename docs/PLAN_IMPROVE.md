@@ -586,7 +586,7 @@ Runs the brief's live checks after one `npm run seed`, with `npm run dev` and th
   - A fresh subagent reviews them once, as a senior product designer would, against `docs/BRAND.md` and point 8 of the brief.
   - Everything it finds is fixed.
 - [ ] **Spend.** What the live checks spent, from the records and OpenRouter's key, which should be under $1 on GPT-6 Luna.
-- [ ] **Docs.** These describe the product as it now is:
+- [x] **Docs.** These describe the product as it now is:
   - `docs/SPEC.md`: the approval limit as a setting, what the improver reads, sign-in, the improver and what the team needs to see
   - `docs/TECH_STACK.md`
   - `docs/PROCESS.md`: the new live runs and signing in for browser checks

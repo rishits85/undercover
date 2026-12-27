@@ -3,6 +3,7 @@ import { api, type Status } from "../api";
 import { DecisionChip, SentBackChip, StatusChip } from "../components/Chips";
 import { DispatchPanel } from "../components/DispatchPanel";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { date, label, money, statusLabels } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
 
@@ -21,7 +22,10 @@ export function QueuePage() {
 
   return (
     <>
-      <h1>Claims queue</h1>
+      <PageHeader
+        title="Claims queue"
+        description="Every claim waiting for the agent, being worked or decided. Start a dispatch to work the queue, and sign off payouts the system holds."
+      />
       <section className="tiles" aria-label="Claims by state">
         {states.map((status) => {
           const count = claims.filter((c) => c.status === status).length;

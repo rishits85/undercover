@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { ApiError, api } from "../api";
 import { DecisionChip, RunChip, StatusChip } from "../components/Chips";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import {
   check,
   duration,
@@ -29,21 +30,23 @@ export function EvaluationPage() {
 
   return (
     <>
-      <p>
-        <Link to="/scoreboard">Scoreboard</Link>
-      </p>
-      <div className="claim-heading">
-        <h1>Evaluation {run.run_id}</h1>
+      <PageHeader
+        title={`Evaluation ${String(run.run_id)}`}
+        back={{ to: "/scoreboard", label: "Scoreboard" }}
+        description={
+          <>
+            {setLabels[run.labelled_set ?? "evaluation"]}
+            {run.tiny && ", its five tiny claims"}, version {run.version},{" "}
+            {run.concurrency} claim agents at once, {run.model} (
+            {run.reasoning_effort} reasoning).{" "}
+            {misses === 0
+              ? "No misses."
+              : `${String(misses)} of ${String(claims.length)} claims missed.`}
+          </>
+        }
+      >
         <RunChip status={run.status} />
-      </div>
-      <p className="lead">
-        {setLabels[run.labelled_set ?? "evaluation"]}
-        {run.tiny && ", its five tiny claims"}, {run.concurrency} claim agents
-        at once, {run.model} ({run.reasoning_effort} reasoning).{" "}
-        {misses === 0
-          ? "No misses."
-          : `${String(misses)} of ${String(claims.length)} claims missed.`}
-      </p>
+      </PageHeader>
       <section className="tiles" aria-label="Measures">
         <Measure
           name="Decision accuracy"

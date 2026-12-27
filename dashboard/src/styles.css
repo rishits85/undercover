@@ -167,7 +167,10 @@ p {
 }
 
 .message {
-  color: var(--muted);
+  display: grid;
+  gap: 4px;
+  min-height: 72px;
+  align-content: center;
   padding: 24px 0;
 }
 
@@ -278,7 +281,7 @@ p {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
@@ -363,14 +366,11 @@ p {
 .table .num {
   text-align: right;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .claim-heading {
   margin-bottom: 20px;
-}
-
-.claim-heading h1 {
-  margin: 4px 0 10px;
 }
 
 .claim-layout {
@@ -496,8 +496,7 @@ p {
 }
 
 .handler-form select,
-.handler-form textarea,
-.handler-form button {
+.handler-form textarea {
   font: inherit;
   font-size: 0.95rem;
   border-radius: 999px;
@@ -524,18 +523,6 @@ p {
   background: var(--panel);
   color: var(--ink);
   min-width: 200px;
-}
-
-.handler-form button {
-  background: var(--sea-green);
-  color: var(--midnight);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.handler-form button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .form-error {
@@ -616,18 +603,6 @@ p {
   font-weight: 600;
 }
 
-button.secondary {
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 999px;
-  padding: 6px 14px;
-  background: var(--inset);
-  color: var(--ink);
-  cursor: pointer;
-}
-
 .notice {
   margin-top: 12px;
   background: color-mix(in srgb, var(--cerulean) 16%, transparent);
@@ -667,22 +642,6 @@ button.secondary {
   padding: 9px 12px;
 }
 
-.stacked-form button {
-  font: inherit;
-  font-weight: 600;
-  border: none;
-  border-radius: 999px;
-  padding: 9px 16px;
-  background: var(--sea-green);
-  color: var(--midnight);
-  cursor: pointer;
-}
-
-.stacked-form button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -715,23 +674,6 @@ button.secondary {
 
 .form-actions {
   margin-top: 16px;
-}
-
-.dialog-actions button:not(.secondary),
-.form-actions button:not(.secondary) {
-  font: inherit;
-  font-weight: 600;
-  border: none;
-  border-radius: 999px;
-  padding: 8px 16px;
-  background: var(--sea-green);
-  color: var(--midnight);
-  cursor: pointer;
-}
-
-.form-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .settings-form {
@@ -826,28 +768,6 @@ button.secondary {
 
 .panel-heading h2 {
   margin: 0;
-}
-
-button.danger,
-.form-actions button.danger {
-  background: var(--raspberry);
-  color: #ffffff;
-}
-
-.panel-heading button {
-  font: inherit;
-  font-weight: 600;
-  border: none;
-  border-radius: 999px;
-  padding: 8px 16px;
-  background: var(--sea-green);
-  color: var(--midnight);
-  cursor: pointer;
-}
-
-.panel-heading button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .stages {
@@ -1102,4 +1022,122 @@ button.danger,
 
 .recipe-list details > :not(summary) {
   margin-top: 8px;
+}
+
+/* One button for the whole dashboard: primary by default, with a secondary
+   and a danger form. */
+button {
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+button.danger {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--cerulean);
+  outline-offset: 2px;
+}
+
+.page-header {
+  margin: 8px 0 20px;
+}
+
+.page-header h1 {
+  margin: 0;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.page-header .lead {
+  margin: 8px 0 0;
+}
+
+.page-back {
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+}
+
+.page-back a {
+  text-decoration: none;
+}
+
+.page-eyebrow {
+  margin-bottom: 2px;
+}
+
+main.page > section.panel,
+main.page > section.tiles,
+main.page > .claim-layout {
+  margin-bottom: 20px;
+}
+
+.nav a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.mono,
+.tile-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inputs look alike everywhere, with a faint edge so they show on shaded rows */
+.handler-form input[type="number"],
+.setting-input input,
+.stacked-form input,
+.decision-form textarea,
+.handler-form select,
+.handler-form textarea {
+  color: var(--ink);
+  background: var(--panel);
+  border: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.handler-form input[type="number"] {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  width: 90px;
+  border-radius: 8px;
+  padding: 7px 10px;
+  text-align: right;
+}
+
+.settings-table {
+  max-width: 720px;
+}
+
+.instructions {
+  max-height: 520px;
+  overflow: auto;
 }

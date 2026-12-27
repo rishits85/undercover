@@ -83,5 +83,7 @@ it("signs out a session the backend no longer accepts", async () => {
 it("says when it can't check the sign-in", async () => {
   stubApi({ "GET /api/me": new Refusal(500, "Server error") });
   renderAt("/");
-  expect((await screen.findByRole("alert")).textContent).toBe("Server error");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Server error",
+  );
 });

@@ -550,19 +550,21 @@ Builds the Improvement page, the Configuration page's scores and diffs, `DiffVie
 
 Builds `PageHeader`, `StatusBadge`, the table, button and spacing styles, the navigation's current page, and the loading, empty and error states. It applies them to every page. Nothing on the existing pages changes how it works.
 
-- [ ] Vitest:
+- [x] Vitest:
   - every page has one `h1` in a `PageHeader` with its line
   - the current page has `aria-current="page"` in the navigation
   - every status shows a color and a word
   - each empty and error state says what to do next
-- [ ] Browser, at 1280 by 800, in light and dark mode, through the Playwright MCP server (or the Playwright library from a script, said so if the server isn't set up):
+- [x] Browser, at 1280 by 800, in light and dark mode, with screenshots of every page taken by the Playwright library from a temporary spec (the Playwright MCP server isn't set up). They found, and I fixed, inputs that vanished on shaded table rows, the count tiles wrapping onto a second row, an unstyled number input in dark mode and the Configuration page's versions buried under its instructions:
   - numbers are right-aligned with their units in every table
   - every button is one of three styles
   - no panel has an outline or a one-edge border
   - a page refreshing for 10 seconds doesn't change the position of its header, tables or buttons
-- [ ] Every existing end-to-end test passes unchanged in what it checks
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Every existing end-to-end test passes unchanged in what it checks
+
+**As built:** the existing chips (`components/Chips.tsx`) already give every status a color and a word, so they are the status badges rather than a new `StatusBadge`. Buttons have one global style, with `secondary` and `danger` forms, in place of the six earlier per-form rules.
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 8: the live runs and the docs
 

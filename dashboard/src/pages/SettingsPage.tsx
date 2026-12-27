@@ -8,6 +8,7 @@ import {
 } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { money, when } from "../format";
 import { useSignedIn } from "../signedIn";
 import { type Theme, chooseTheme, savedTheme } from "../theme";
@@ -58,12 +59,10 @@ export function SettingsPage() {
 
   return (
     <>
-      <h1>Settings</h1>
-      <p className="lead">
-        The rules the platform works to: the approval limit, and what the
-        improver must reach and may spend. Only a handler who can sign off
-        payouts over the limit can change them, and each change is recorded.
-      </p>
+      <PageHeader
+        title="Settings"
+        description="The rules the platform works to: the approval limit, and what the improver must reach and may spend. Only a handler who can sign off payouts over the limit can change them, and each change is recorded."
+      />
       {settings.data ? (
         <SettingsForm
           key={settings.data.settings_id}

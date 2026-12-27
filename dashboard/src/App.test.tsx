@@ -71,7 +71,7 @@ it("marks a claim a handler sent back to the agent", async () => {
 it("shows an error when the queue can't load", async () => {
   stubApi({ "GET /api/claims": new Refusal(500, "The backend is down") });
   renderAt("/");
-  expect((await screen.findByRole("alert")).textContent).toBe(
+  expect((await screen.findByRole("alert")).textContent).toContain(
     "The backend is down",
   );
 });
@@ -130,7 +130,9 @@ it("says when a claim doesn't exist, and stops asking for it", async () => {
 it("shows other errors loading a claim", async () => {
   stubApi({ "GET /api/claims/CLM-1002": new Refusal(500, "Server error") });
   renderAt("/claims/CLM-1002");
-  expect((await screen.findByRole("alert")).textContent).toBe("Server error");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Server error",
+  );
 });
 
 it("says when a page doesn't exist", async () => {

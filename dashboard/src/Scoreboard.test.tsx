@@ -135,7 +135,9 @@ it("lists the evaluations with every measure", async () => {
 it("says when no evaluation has run", async () => {
   stubApi({ "GET /api/evaluations": [] });
   renderAt("/scoreboard");
-  expect(await screen.findByText("No evaluation has run yet.")).toBeDefined();
+  expect(
+    await screen.findByText("No evaluation has run yet. Start one above."),
+  ).toBeDefined();
 });
 
 it("starts an evaluation with the set, tiny and N", async () => {
@@ -144,7 +146,7 @@ it("starts an evaluation with the set, tiny and N", async () => {
     "POST /api/evaluation-requests": { status: "accepted" },
   });
   renderAt("/scoreboard");
-  await screen.findByText("No evaluation has run yet.");
+  await screen.findByText("No evaluation has run yet. Start one above.");
   fireEvent.change(screen.getByRole("combobox", { name: "Set" }), {
     target: { value: "held_out" },
   });

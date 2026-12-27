@@ -71,7 +71,11 @@ it("says when no dispatch has run yet", async () => {
   stubApi({ "GET /api/claims": [summary] });
   renderAt("/");
   const panel = within(await screen.findByLabelText("Dispatch"));
-  expect(panel.getByText("No dispatch has run yet.")).toBeDefined();
+  expect(
+    panel.getByText(
+      "No dispatch has run yet. Choose how many claim agents work at once and start one.",
+    ),
+  ).toBeDefined();
 });
 
 it("shows the dispatch's claims, agents, cost and time", async () => {

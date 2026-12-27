@@ -19,7 +19,10 @@ export function DispatchPanel() {
       {run ? (
         <DispatchDetails run={run} />
       ) : (
-        <p className="muted">No dispatch has run yet.</p>
+        <p className="muted">
+          No dispatch has run yet. Choose how many claim agents work at once and
+          start one.
+        </p>
       )}
     </section>
   );

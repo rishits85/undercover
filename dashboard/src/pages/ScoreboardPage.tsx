@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api, type Evaluation, type LabelledSet } from "../api";
 import { RunChip } from "../components/Chips";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { StartForm } from "../components/StartForm";
 import {
   duration,
@@ -22,12 +23,10 @@ export function ScoreboardPage() {
 
   return (
     <>
-      <h1>Scoreboard</h1>
-      <p className="lead">
-        Each evaluation works copies of a labelled set's claims, through the
-        same dispatcher and claim agent as a dispatch, and scores the agent's
-        decisions against our handlers'. The copies never show in the queue.
-      </p>
+      <PageHeader
+        title="Scoreboard"
+        description="Each evaluation works copies of a labelled set's claims, through the same dispatcher and claim agent as a dispatch, and scores the agent's decisions against our handlers'. The copies never show in the queue."
+      />
       <section className="panel" aria-labelledby="start-title">
         <h2 id="start-title">Start an evaluation</h2>
         <StartForm
@@ -76,7 +75,7 @@ function EvaluationTable({
   evaluations,
 }: Readonly<{ evaluations: Evaluation[] }>) {
   if (evaluations.length === 0)
-    return <p className="muted">No evaluation has run yet.</p>;
+    return <p className="muted">No evaluation has run yet. Start one above.</p>;
   return (
     <table className="table">
       <thead>

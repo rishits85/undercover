@@ -3,6 +3,7 @@ import { type RecipeVersion, type Round, type Scores, api } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DiffView } from "../components/DiffView";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { ProposalPanel } from "../components/ProposalPanel";
 import { StageTracker } from "../components/StageTracker";
 import { VersionChart } from "../components/VersionChart";
@@ -28,13 +29,10 @@ export function ImprovementPage() {
 
   return (
     <>
-      <h1>Improvement</h1>
-      <p className="lead">
-        The improver reads how the claim agent did on the evaluation set,
-        proposes a change and evaluates it once a handler approves. Code keeps
-        the new version only if it meets the objectives and does better on the
-        held-out set, which the improver sees only as scores.
-      </p>
+      <PageHeader
+        title="Improvement"
+        description="The improver reads how the claim agent did on the evaluation set, proposes a change and evaluates it once a handler approves. Code keeps the new version only if it meets the objectives and does better on the held-out set, which the improver sees only as scores."
+      />
       {rounds.data ? (
         <>
           <OpenRound round={open} onChanged={rounds.reload} />

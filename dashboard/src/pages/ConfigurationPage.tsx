@@ -2,6 +2,7 @@ import { type ConfigurationVersion, api } from "../api";
 import { VersionChip } from "../components/Chips";
 import { DiffView } from "../components/DiffView";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { grade, share, when } from "../format";
 import { useLoad } from "../useLoad";
 
@@ -13,16 +14,12 @@ export function ConfigurationPage() {
 
   return (
     <>
-      <h1>Configuration</h1>
-      <p className="lead">
-        What the claim agent works from: its instructions, its model and its
-        reasoning effort, in versions. Every dispatch and evaluation started
-        here uses the current version. The policy wording and the claims manual
-        aren&apos;t part of it: the agent looks them up a section at a time.
-      </p>
+      <PageHeader
+        title="Configuration"
+        description="What the claim agent works from: its instructions, its model and its reasoning effort, in versions. Every dispatch and evaluation uses the current version. The policy wording and the claims manual aren't part of it: the agent looks them up a section at a time."
+      />
       {data && current ? (
         <>
-          <CurrentVersion version={current} />
           <section
             className="panel table-scroll"
             aria-labelledby="versions-title"
@@ -30,6 +27,7 @@ export function ConfigurationPage() {
             <h2 id="versions-title">Versions</h2>
             <VersionTable versions={data} />
           </section>
+          <CurrentVersion version={current} />
         </>
       ) : (
         <section className="panel">

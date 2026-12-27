@@ -1,7 +1,8 @@
 import { type ConfigurationVersion, api } from "../api";
 import { VersionChip } from "../components/Chips";
+import { DiffView } from "../components/DiffView";
 import { Message } from "../components/Message";
-import { when } from "../format";
+import { grade, share, when } from "../format";
 import { useLoad } from "../useLoad";
 
 // The claim agent's configuration: its instructions, model and reasoning effort,
@@ -77,6 +78,9 @@ function VersionTable({
           <th className="num">Version</th>
           <th>State</th>
           <th>Model</th>
+          <th className="num">Held-out accuracy</th>
+          <th className="num">Held-out grade</th>
+          <th className="num">Evaluation-set accuracy</th>
           <th>What changed</th>
           <th>Reason</th>
           <th>Proposed by</th>
@@ -94,7 +98,37 @@ function VersionTable({
               <span className="mono">{version.model}</span> (
               {version.reasoning_effort})
             </td>
-            <td>{version.what_changed}</td>
+            <td className="num mono">
+              {version.scores.held_out
+                ? share(version.scores.held_out.accuracy)
+                : "–"}
+            </td>
+            <td className="num mono">
+              {version.scores.held_out
+                ? grade(version.scores.held_out.grade)
+                : "–"}
+            </td>
+            <td className="num mono">
+              {version.scores.evaluation
+                ? share(version.scores.evaluation.accuracy)
+                : "–"}
+            </td>
+            <td>
+              {version.base_version === null ? (
+                version.what_changed
+              ) : (
+                <details>
+                  <summary>{version.what_changed}</summary>
+                  <p className="muted small">
+                    From version {version.base_version}
+                  </p>
+                  <DiffView
+                    lines={version.diff}
+                    label={`Version ${String(version.version)}'s changes`}
+                  />
+                </details>
+              )}
+            </td>
             <td className="small">{version.reason}</td>
             <td>{version.proposed_by}</td>
             <td className="nowrap">

@@ -230,6 +230,27 @@ export interface Configuration {
 
 export type VersionStatus = "kept" | "on_trial" | "rolled_back" | "stopped";
 
+export interface Scores {
+  runs: number;
+  decision_accuracy: number;
+  accuracy: number;
+  grade: number | null;
+  cost_of_mistakes: number;
+  straight_through: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+}
+
+export interface VersionScores {
+  evaluation: Scores | null;
+  held_out: Scores | null;
+}
+
+export interface DiffLine {
+  kind: "added" | "removed" | "same" | "gap";
+  text: string;
+}
+
 export interface ConfigurationVersion extends Configuration {
   what_changed: string;
   reason: string;
@@ -237,8 +258,79 @@ export interface ConfigurationVersion extends Configuration {
   approved_by: string;
   approved_at: string;
   round_id: number | null;
+  base_version: number | null;
   status: VersionStatus;
   current: boolean;
+  scores: VersionScores;
+  diff: DiffLine[];
+}
+
+export type RoundStage =
+  | "first_evaluations"
+  | "improving"
+  | "waiting_for_change"
+  | "evaluating"
+  | "verdict"
+  | "waiting_for_recipe"
+  | "finished"
+  | "stopped";
+
+export type ProposalStatus =
+  "waiting" | "approved" | "rejected" | "refused" | "withdrawn";
+
+export interface Proposal {
+  proposal_id: number;
+  round_id: number;
+  kind: "change" | "recipe";
+  status: ProposalStatus;
+  reason: string;
+  instructions: string | null;
+  model: string | null;
+  reasoning_effort: string | null;
+  recipe: string | null;
+  model_before: string | null;
+  effort_before: string | null;
+  diff: DiffLine[];
+  proposed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  message: string | null;
+}
+
+export interface Round {
+  round_id: number;
+  thread_id: string;
+  recipe_version: number;
+  settings: Settings;
+  base_version: number;
+  stage: RoundStage;
+  progress: number;
+  version_tried: number | null;
+  reason: string | null;
+  held_out_before: Scores | null;
+  held_out_after: Scores | null;
+  verdict: "kept" | "rolled_back" | null;
+  why: string | null;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  stopped_by: string | null;
+  cost: number;
+  spending_left: number;
+  evaluations_needed: Record<string, number>;
+  evaluations: number[];
+  proposals: Proposal[];
+}
+
+export interface RecipeVersion {
+  version: number;
+  text: string;
+  reason: string;
+  approved_by: string;
+  approved_at: string;
+  round_id: number | null;
+  current: boolean;
+  diff: DiffLine[];
 }
 
 export interface Margins {
@@ -328,6 +420,20 @@ export const api = {
   updateSettings: (values: SettingsValues) =>
     send<Settings>("PUT", "/api/settings", values),
   listModels: () => request<AllowedModel[]>("/api/models"),
+  listRounds: () => request<Round[]>("/api/rounds"),
+  listRecipes: () => request<RecipeVersion[]>("/api/recipes"),
+  startRound: () => post<{ status: string }>("/api/round-requests"),
+  stopRound: (roundId: number) =>
+    post<Round>(`/api/rounds/${String(roundId)}/stop`),
+  decideProposal: (
+    proposalId: number,
+    decision: "approve" | "reject",
+    message: string,
+  ) =>
+    post<{ status: string }>(`/api/proposals/${String(proposalId)}/decision`, {
+      decision,
+      message,
+    }),
   getLatestDispatch: () =>
     request<Run>("/api/dispatches/latest").catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) return null;

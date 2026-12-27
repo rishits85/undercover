@@ -1,6 +1,8 @@
 import type {
   DecisionKind,
   LabelledSet,
+  ProposalStatus,
+  RoundStage,
   RunStatus,
   Status,
   VersionStatus,
@@ -129,3 +131,22 @@ export function check(probability: number | null): string {
   if (probability === null) return "";
   return probability >= 0.5 ? "Yes" : "No";
 }
+
+export const stageLabels: Record<RoundStage, string> = {
+  first_evaluations: "First evaluations",
+  improving: "Improver working",
+  waiting_for_change: "Change waiting for approval",
+  evaluating: "Evaluations",
+  verdict: "Verdict",
+  waiting_for_recipe: "Recipe waiting for approval",
+  finished: "Finished",
+  stopped: "Stopped",
+};
+
+export const proposalLabels: Record<ProposalStatus, string> = {
+  waiting: "Waiting",
+  approved: "Approved",
+  rejected: "Rejected",
+  refused: "Refused",
+  withdrawn: "Withdrawn",
+};

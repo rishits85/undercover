@@ -17,6 +17,7 @@ export function Header({
               Queue
             </NavLink>
             <NavLink to="/scoreboard">Scoreboard</NavLink>
+            <NavLink to="/improvement">Improvement</NavLink>
             <NavLink to="/configuration">Configuration</NavLink>
             <NavLink to="/settings">Settings</NavLink>
           </nav>

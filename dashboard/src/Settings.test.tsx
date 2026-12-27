@@ -182,8 +182,11 @@ const version1: ConfigurationVersion = {
   approved_by: "UnderCover",
   approved_at: "2026-12-27T09:00:00+00:00",
   round_id: null,
+  base_version: null,
   status: "kept",
   current: true,
+  scores: { evaluation: null, held_out: null },
+  diff: [],
 };
 
 it("shows the current version and every version", async () => {

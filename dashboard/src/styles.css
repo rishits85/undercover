@@ -815,3 +815,291 @@ button.secondary {
 .grade-letter {
   font-weight: 700;
 }
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+}
+
+button.danger,
+.form-actions button.danger {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.panel-heading button {
+  font: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+.panel-heading button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stages {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.stage-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sea-mist);
+}
+
+.stage-done .stage-dot {
+  background: var(--sea-green);
+}
+
+.stage-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage-current .stage-dot {
+  background: var(--marigold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--marigold) 35%, transparent);
+}
+
+.stage-stopped {
+  margin-top: 12px;
+}
+
+.proposal {
+  display: grid;
+  gap: 12px;
+}
+
+.before-after {
+  max-width: 560px;
+}
+
+.diff-title {
+  margin-top: 4px;
+}
+
+.diff {
+  margin: 0;
+}
+
+.diff figcaption {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.diff-count.added {
+  color: var(--green-text);
+}
+
+.diff-count.removed {
+  color: #b5452b;
+}
+
+.diff-lines {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: var(--inset);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.diff-line {
+  display: flex;
+  gap: 10px;
+  padding: 1px 12px;
+  white-space: pre-wrap;
+}
+
+.diff-mark {
+  width: 1ch;
+  flex: none;
+  color: var(--muted);
+}
+
+.diff-added {
+  background: color-mix(in srgb, var(--sea-green) 22%, transparent);
+}
+
+.diff-removed {
+  background: color-mix(in srgb, var(--coral) 26%, transparent);
+}
+
+.diff-gap {
+  color: var(--muted);
+}
+
+.decision-form {
+  display: grid;
+  gap: 8px;
+}
+
+.decision-form textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 12px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.decision-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.verdict-kept {
+  background: var(--sea-green);
+}
+
+.verdict-rolled_back {
+  background: var(--coral);
+}
+
+.round-stopped {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.chip[class*="round-"]:not(.round-stopped) {
+  background: var(--marigold);
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--sea-mist);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+}
+
+.chart-line.accuracy,
+.chart-point.accuracy {
+  stroke: var(--sea-green);
+}
+
+.chart-line.grade,
+.chart-point.grade {
+  stroke: var(--cerulean);
+}
+
+.chart-point {
+  stroke-width: 2;
+}
+
+.chart-point.accuracy {
+  fill: var(--sea-green);
+}
+
+.chart-point.grade {
+  fill: var(--cerulean);
+}
+
+.chart-point.rolled-back {
+  fill: var(--panel);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 8px;
+}
+
+.legend::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.legend.accuracy::before {
+  background: var(--sea-green);
+}
+
+.legend.grade::before {
+  background: var(--cerulean);
+}
+
+.legend.rolled-back::before {
+  border: 2px solid var(--muted);
+  width: 6px;
+  height: 6px;
+}
+
+.recipe-list {
+  display: grid;
+  gap: 10px;
+}
+
+.recipe-list summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recipe-list details > :not(summary) {
+  margin-top: 8px;
+}

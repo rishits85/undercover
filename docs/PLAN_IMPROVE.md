@@ -531,7 +531,7 @@ Builds `agent/improver.py`, `agent/improver_api.py`, `ImproverContext` and the f
 
 Builds the Improvement page, the Configuration page's scores and diffs, `DiffView`, `ConfirmDialog`, `StageTracker` and `VersionChart`, and the agent stand-in's round routes.
 
-- [ ] Vitest:
+- [x] Vitest:
   - the stage tracker shows each stage with 1, 2 or 3 of 3
   - a change proposal shows the model and effort before and after and the diff with additions and removals marked, and a recipe proposal shows its diff
   - Approve and Reject each ask for a confirmation, and Reject needs a reason
@@ -539,12 +539,12 @@ Builds the Improvement page, the Configuration page's scores and diffs, `DiffVie
   - the rounds list shows the scores before and after, the verdict, the approvals and the cost
   - the chart draws a point for each version tried
   - the Configuration page shows each version's scores and diff
-- [ ] e2e:
+- [x] e2e:
   - starting a round on the page reaches the agent stand-in with Dana as `started_by`
   - a round the test plays out through the API, to a waiting change, shows the diff; approving it on the page reaches the stand-in with the decision and Dana
   - Marcus sees the round and can't approve it
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 7: the look of the whole dashboard
 

@@ -27,7 +27,7 @@ The brief was written against Ed's build. In each case I follow its intent:
 
 | The brief says | This build has | What I'll do |
 |---|---|---|
-| `backend/agent_service.py` | `backend/agent_client.py`, the backend's only way to reach the agent service | Keep `agent_client.py` and add the new calls to it |
+| `backend/agent_cleint.py` | `backend/agent_client.py`, the backend's only way to reach the agent service | Keep `agent_client.py` and add the new calls to it |
 | `backend/instructions/queue.md` | `backend/instructions_queue.md` | Delete that file |
 | `e2e/run.spec.ts` | `e2e/harness.spec.ts`, whose first test is the to-do list | Replace that test with dispatch tests |
 | "the four parts" in `docs/CODE_STANDARDS.md` | Ten modules listed in rule 9 | Add `agent/dispatcher.py`; remove `agent/orchestrator.py` |

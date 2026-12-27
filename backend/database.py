@@ -38,6 +38,7 @@ from sqlalchemy.pool import NullPool
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 CLAIM_INSTRUCTIONS = Path(__file__).parent / "instructions_claim.md"
+FIRST_RECIPE = Path(__file__).parent / "recipe.md"
 SEEDED_BY = "UnderCover"
 SCHEMA = "undercover"
 MAX_CONNECTIONS = 4
@@ -68,9 +69,11 @@ agent_versions = Table(
     Column("approved_by", String, nullable=False),
     Column("approved_at", String, nullable=False),
     Column("round_id", Integer),
+    Column("base_version", Integer),
     Column("status", String, nullable=False),
 )
-"""The claim agent's configuration in versions. The newest kept one is current."""
+"""The claim agent's configuration in versions, each with the version it changed.
+The newest kept one is current."""
 handlers = Table(
     "handlers",
     metadata,
@@ -143,6 +146,7 @@ runs = Table(
     Column("reasoning_effort", String, nullable=False),
     Column("labelled_set", String),
     Column("tiny", Boolean, nullable=False, default=False),
+    Column("round_id", Integer),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
     Column("finished_at", String),
@@ -255,6 +259,67 @@ work = Table(
     Column("finished_at", String),
 )
 """Each run of the claim graph on a claim: when it started and finished."""
+
+rounds = Table(
+    "rounds",
+    metadata,
+    Column("round_id", Integer, primary_key=True, autoincrement=True),
+    Column("thread_id", String, nullable=False),
+    Column("recipe_version", Integer, nullable=False),
+    Column("settings_id", ForeignKey("settings.settings_id"), nullable=False),
+    Column("base_version", ForeignKey("agent_versions.version"), nullable=False),
+    Column("stage", String, nullable=False),
+    Column("progress", Integer, nullable=False),
+    Column("version_tried", Integer),
+    Column("reason", Text),
+    Column("held_out_before", Text),
+    Column("held_out_after", Text),
+    Column("verdict", String),
+    Column("why", Text),
+    Column("started_by", String, nullable=False),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String),
+    Column("stopped_by", String),
+)
+"""Each round of the improver: its recipe, its settings, the version it was
+improving (the current one when it started) and what it tried."""
+proposals = Table(
+    "proposals",
+    metadata,
+    Column("proposal_id", Integer, primary_key=True, autoincrement=True),
+    Column("round_id", ForeignKey("rounds.round_id"), nullable=False),
+    Column("kind", String, nullable=False),
+    Column("arguments", Text, nullable=False),
+    Column("status", String, nullable=False),
+    Column("proposed_at", String, nullable=False),
+    Column("decided_by", String),
+    Column("decided_at", String),
+    Column("message", Text),
+)
+"""Each change or recipe the improver proposed, and what a handler decided."""
+recipes = Table(
+    "recipes",
+    metadata,
+    Column("version", Integer, primary_key=True, autoincrement=False),
+    Column("text", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("approved_by", String, nullable=False),
+    Column("approved_at", String, nullable=False),
+    Column("round_id", Integer),
+)
+"""The improver's recipe in versions. The newest is current."""
+improver_calls = Table(
+    "improver_calls",
+    metadata,
+    Column("call_id", Integer, primary_key=True, autoincrement=True),
+    Column("round_id", ForeignKey("rounds.round_id"), nullable=False),
+    Column("model", String, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
+    Column("created_at", String, nullable=False),
+)
+"""Each of the improver's own model calls, with its round."""
 
 paid = payments.alias("paid")
 claim_view = select(
@@ -412,6 +477,16 @@ def seed() -> dict[str, int]:
                 "approved_by": SEEDED_BY,
                 "approved_at": seeded_at,
                 "status": "kept",
+            },
+        )
+        db.execute(
+            insert(recipes),
+            {
+                "version": 1,
+                "text": FIRST_RECIPE.read_text(encoding="utf-8"),
+                "reason": "The lab's first recipe",
+                "approved_by": SEEDED_BY,
+                "approved_at": seeded_at,
             },
         )
         db.execute(

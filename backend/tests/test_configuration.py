@@ -7,10 +7,13 @@ DISPATCH = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
 
 
 def add_version(database, version, status="kept"):
-    """Add a version as an approved change would, until rounds can."""
+    """Add a version as an approved change would, without a round."""
     with closing(sqlite3.connect(database)) as db, db:
         db.execute(
-            "INSERT INTO agent_versions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO agent_versions (version, instructions, model,"
+            " reasoning_effort, what_changed, reason, proposed_by, approved_by,"
+            " approved_at, base_version, status)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 version,
                 f"Instructions {version}",
@@ -21,7 +24,7 @@ def add_version(database, version, status="kept"):
                 "Improver",
                 "Dana Whitfield",
                 "2026-12-27T10:00:00+00:00",
-                None,
+                version - 1,
                 status,
             ),
         )
@@ -71,7 +74,8 @@ def test_a_dispatch_and_an_evaluation_record_their_version(client, database):
     assert dispatch["version"] == 2
     evaluation = client.post(
         "/api/evaluations",
-        json=DISPATCH | {"version": 1, "labelled_set": "evaluation", "tiny": True},
+        json=DISPATCH
+        | {"version": 1, "labelled_set": "evaluation", "tiny": True, "round_id": 0},
     ).json()
     assert evaluation["version"] == 1
     unknown = client.post("/api/dispatches", json=DISPATCH | {"version": 9})

@@ -1,48 +1,20 @@
-"""The claim agent's configuration in versions: its instructions, model and effort.
+"""The routes for the claim agent's configuration in versions.
 
-A version exists once a handler approves it. Version 1 is seeded from
-instructions_claim.md. The current version is the newest one kept. The claim
-agent reads its version without any scores.
+The claim agent reads its version without any scores. The dashboard lists every
+version with its record, its scores and what it changed from the one before.
 """
 
-from fastapi import APIRouter, HTTPException
-from sqlalchemy import Connection, RowMapping, func, select
+from fastapi import APIRouter
+from sqlalchemy import select
 
 from backend.connection import Database
 from backend.database import agent_versions
+from backend.diffs import diff_lines
 from backend.models import Configuration, ConfigurationVersion, VersionNumber
+from backend.version_scores import version_scores
+from backend.versions import current_version, find_version, to_configuration
 
 router = APIRouter(prefix="/api")
-
-
-def current_version(db: Connection) -> int:
-    """Return the number of the current version: the newest one kept."""
-    return db.execute(
-        select(func.max(agent_versions.c.version)).where(
-            agent_versions.c.status == "kept"
-        )
-    ).scalar_one()
-
-
-def find_version(db: Connection, version: int) -> RowMapping:
-    """Return one version's row, or raise a 404."""
-    row = (
-        db.execute(select(agent_versions).where(agent_versions.c.version == version))
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        raise HTTPException(404, f"Version {version} not found")
-    return row
-
-
-def to_configuration(row: RowMapping) -> Configuration:
-    return Configuration(
-        version=row["version"],
-        instructions=row["instructions"],
-        model=row["model"],
-        reasoning_effort=row["reasoning_effort"],
-    )
 
 
 @router.get("/configuration", operation_id="get_configuration")
@@ -63,9 +35,23 @@ def get_configuration_version(version: VersionNumber, db: Database) -> Configura
 def list_configuration_versions(db: Database) -> list[ConfigurationVersion]:
     """List every version of the configuration, newest first, with its record."""
     current = current_version(db)
-    rows = db.execute(
-        select(agent_versions).order_by(agent_versions.c.version.desc())
-    ).mappings()
-    return [
-        ConfigurationVersion(**row, current=row["version"] == current) for row in rows
-    ]
+    rows = list(
+        db.execute(
+            select(agent_versions).order_by(agent_versions.c.version.desc())
+        ).mappings()
+    )
+    by_number = {row["version"]: row for row in rows}
+    found = []
+    for row in rows:
+        before = by_number.get(row["base_version"] or 0)
+        found.append(
+            ConfigurationVersion(
+                **row,
+                current=row["version"] == current,
+                scores=version_scores(db, row["version"]),
+                diff=diff_lines(before["instructions"], row["instructions"])
+                if before
+                else [],
+            )
+        )
+    return found

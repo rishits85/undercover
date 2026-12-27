@@ -262,6 +262,14 @@ These are the places where the brief leaves a choice. Tell me if you want any of
 
 `create_evaluation` takes `round_id` (0 for none) and refuses one the round can't afford. Every route that records something for a round refuses with a 409 once the round is stopped or finished.
 
+**As built:**
+- **Two moves to avoid import cycles.** The runs and evaluations routes moved from `backend/main.py` to `backend/runs.py`, since the rounds need an evaluation's scores. The version lookups moved from `backend/configuration.py` to `backend/versions.py`, since the version list now shows scores.
+- **One operation for each kind of proposal:** `record_change_proposal` (`POST /api/rounds/{round_id}/change-proposals`) and `record_recipe_proposal` (`.../recipe-proposals`). One body with a field for each kind would have had optional inputs.
+- **Each round and version records the version it started from** (`base_version`), so a proposal's diff and a version's diff are from that version.
+- **A proposal waiting when its round is stopped becomes `withdrawn`.**
+- **`finish_round` on a version without a verdict** stops the round, so the version is stopped rather than left on trial.
+- **A round's `evaluations_needed`** tells the service which first evaluations the version still needs.
+
 **The improver's view (`get_round_view`):**
 - the current version and its scores on both sets
 - from the current version's latest whole evaluation on the evaluation set: the wrong claims and the five right ones with the lowest grades, each with its summary, the agent's decision, payout and reason, the handler's decision, payout, reason and reference, and the judge's score, letter and two checks
@@ -457,31 +465,31 @@ Builds `backend/judge.py`, the `grades` table, `reference` in `answer_key`, the 
 
 Builds the `rounds`, `proposals`, `recipes` and `improver_calls` tables, recipe 1, `verdict.py`, `version_scores.py`, `diffs.py`, the rounds routes, the improver's view, and the spending limit and its enforcement.
 
-- [ ] Rule tests, with measures worked out by hand:
+- [x] Rule tests, with measures worked out by hand:
   - a version kept when accuracy improves by more than the noise and nothing else gets worse by more than the tolerance
   - one rolled back for missing an objective
   - one rolled back for time getting worse by more than 25% of the old time, with cost and time compared as fractions and accuracy and the grade as differences
   - one rolled back when nothing improves by more than the noise
   - one with no grade rolled back
   - one with a stopped evaluation rolled back
-- [ ] A version's scores count only the whole-set, finished evaluations that rounds ran on it: a Scoreboard evaluation, a tiny one and a stopped one are left out
-- [ ] The improver's view holds nothing from the held-out set but its scores: none of the held-out answer key's reasons, references, decisions or payouts, and no held-out claim id, appear in its JSON. It holds the wrong claims and the five right ones with the lowest grades from the latest evaluation-set run
-- [ ] Proposals:
+- [x] A version's scores count only the whole-set, finished evaluations that rounds ran on it: a Scoreboard evaluation, a tiny one and a stopped one are left out
+- [x] The improver's view holds nothing from the held-out set but its scores: none of the held-out answer key's reasons, references, decisions or payouts, and no held-out claim id, appear in its JSON. It holds the wrong claims and the five right ones with the lowest grades from the latest evaluation-set run
+- [x] Proposals:
   - a change proposal changes nothing until it is approved: the current version and the version list are the same
   - a change outside the round's models allowed is refused with the reason
   - an approved change becomes a version on trial, which a kept verdict makes current
   - a stopped round's version on trial is stopped and the current version is as it was
   - after a kept verdict, stopping the round keeps the version
-- [ ] Spending:
+- [x] Spending:
   - an evaluation is refused when its estimate is more than what's left, with the estimate for a model with no runs scaled by the larger price ratio
   - once a round has spent its limit, `start_claim` refuses its copies and the evaluation finishes as stopped
   - the round's cost adds up its improver calls, claim calls and judge calls
-- [ ] A round keeps the settings it started with when they change
-- [ ] Every round action refuses a missing sign-in with a 401 and Marcus with a 403, recording nothing. Once a round is stopped, everything it records is refused with a 409
-- [ ] `decide_proposal` passes the decision and the signed-in handler to the service (a recorder stands in), passes on its 409, and records nothing itself
-- [ ] The API-rules test passes with the new operations
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] A round keeps the settings it started with when they change
+- [x] Every round action refuses a missing sign-in with a 401 and Marcus with a 403, recording nothing. Once a round is stopped, everything it records is refused with a 409
+- [x] `decide_proposal` passes the decision and the signed-in handler to the service (a recorder stands in), passes on its 409, and records nothing itself
+- [x] The API-rules test passes with the new operations
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 5: the improver in the agent's service
 

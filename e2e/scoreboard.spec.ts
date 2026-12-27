@@ -37,6 +37,7 @@ test("an evaluation played out appears on the scoreboard and opens to its claims
     model: "openai/gpt-6-luna",
     reasoning_effort: "low",
     version: 1,
+    round_id: 0,
   });
   const runId = String(run.run_id);
   const copies = (run.claims as { claim_id: string }[]).map((c) => c.claim_id);

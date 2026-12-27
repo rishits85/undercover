@@ -1,3 +1,4 @@
+import json
 import time
 
 import httpx
@@ -57,14 +58,28 @@ def anonymous():
     return TestClient(app)
 
 
+class AgentCalls(list):
+    """The paths of the calls the agent service got, with their bodies in `bodies`,
+    and its answer in `status` and `detail`."""
+
+    def __init__(self):
+        super().__init__()
+        self.bodies = []
+        self.status = 202
+        self.detail = "accepted"
+
+
 @pytest.fixture(autouse=True)
 def agent_calls(monkeypatch):
-    """Stand in for the agent service, keeping the paths of the calls it gets."""
-    calls = []
+    """Stand in for the agent service, keeping the calls it gets."""
+    calls = AgentCalls()
 
     def answer(request):
         calls.append(request.url.path)
-        return httpx.Response(202, json={"status": "accepted"})
+        calls.bodies.append(json.loads(request.content or b"null"))
+        if calls.status >= 400:
+            return httpx.Response(calls.status, json={"detail": calls.detail})
+        return httpx.Response(202, json={"status": calls.detail})
 
     monkeypatch.setattr(
         agent_client,

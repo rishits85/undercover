@@ -134,15 +134,18 @@ def create_dispatch(
 
 
 def create_evaluation(
-    version: int,
     labelled_set: str,
     tiny: bool,
     concurrency: int,
+    version_and_round: tuple[int, int],
     settings: tuple[str, str],
 ) -> dict[str, Any]:
+    """Create an evaluation: the version it works and its round, or round 0."""
+    version, round_id = version_and_round
     model, reasoning_effort = settings
     body = {
         "version": version,
+        "round_id": round_id,
         "labelled_set": labelled_set,
         "tiny": tiny,
         "concurrency": concurrency,

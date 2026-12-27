@@ -310,6 +310,7 @@ class Run(BaseModel):
     run_id: int
     kind: RunKind
     version: int
+    round_id: int | None = Field(description="The improver's round it ran in")
     concurrency: int
     model: str
     reasoning_effort: str
@@ -346,6 +347,7 @@ class EvaluationRequest(RequestBody):
 
 class CreateEvaluationRequest(EvaluationRequest):
     version: int = Field(ge=1, le=100_000, description="The configuration's version")
+    round_id: int = Field(ge=0, description="The improver's round, or 0 for none")
     model: str = Field(min_length=1, max_length=200)
     reasoning_effort: str = Field(min_length=1, max_length=20)
 
@@ -500,5 +502,184 @@ class ConfigurationVersion(Configuration):
     approved_by: str
     approved_at: str
     round_id: int | None
+    base_version: int | None = Field(description="The version it changed")
     status: VersionStatus
     current: bool
+    scores: "VersionScores"
+    diff: list["DiffLine"] = Field(description="From the version it changed")
+
+
+RoundStage = Literal[
+    "first_evaluations",
+    "improving",
+    "waiting_for_change",
+    "evaluating",
+    "verdict",
+    "waiting_for_recipe",
+    "finished",
+    "stopped",
+]
+ProposalKind = Literal["change", "recipe"]
+ProposalStatus = Literal["waiting", "approved", "rejected", "refused", "withdrawn"]
+RoundId = Annotated[int, Path(ge=1)]
+ProposalId = Annotated[int, Path(ge=1)]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+LongText = Annotated[str, Field(min_length=1, max_length=50_000)]
+
+
+class Scores(BaseModel):
+    """A version's scores on one set: the averages of its rounds' evaluations."""
+
+    runs: int
+    decision_accuracy: float
+    accuracy: float
+    grade: float | None
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+
+
+class VersionScores(BaseModel):
+    evaluation: Scores | None
+    held_out: Scores | None
+
+
+class DiffLine(BaseModel):
+    kind: Literal["added", "removed", "same", "gap"]
+    text: str
+
+
+class Proposal(BaseModel):
+    proposal_id: int
+    round_id: int
+    kind: ProposalKind
+    status: ProposalStatus
+    reason: str
+    instructions: str | None
+    model: str | None
+    reasoning_effort: str | None
+    recipe: str | None
+    model_before: str | None = Field(description="For a change: the model it replaces")
+    effort_before: str | None
+    diff: list[DiffLine] = Field(description="From the version or recipe before")
+    proposed_at: str
+    decided_by: str | None
+    decided_at: str | None
+    message: str | None = Field(description="A rejection's reason, or a refusal's")
+
+
+class Round(BaseModel):
+    round_id: int
+    thread_id: str
+    recipe_version: int
+    settings: Settings
+    base_version: int = Field(description="The current version when it started")
+    stage: RoundStage
+    progress: int = Field(description="Evaluations done in this stage, of 3")
+    version_tried: int | None
+    reason: str | None
+    held_out_before: Scores | None
+    held_out_after: Scores | None
+    verdict: Literal["kept", "rolled_back"] | None
+    why: str | None
+    started_by: str
+    started_at: str
+    finished_at: str | None
+    stopped_by: str | None
+    cost: float = Field(description="The improver, its evaluations and the judge")
+    spending_left: float
+    evaluations_needed: dict[str, int] = Field(
+        description="First evaluations the version it started from still needs"
+    )
+    evaluations: list[int]
+    proposals: list[Proposal]
+
+
+class RecipeVersion(BaseModel):
+    version: int
+    text: str
+    reason: str
+    approved_by: str
+    approved_at: str
+    round_id: int | None
+    current: bool
+    diff: list[DiffLine]
+
+
+class StartRoundRequest(RequestBody):
+    started_by: Name
+
+
+class StageRequest(RequestBody):
+    stage: Literal["first_evaluations", "improving", "evaluating", "verdict"]
+    progress: int = Field(ge=0, le=3)
+
+
+class ChangeProposal(RequestBody):
+    instructions: LongText
+    model: Name
+    reasoning_effort: Annotated[str, Field(min_length=1, max_length=20)]
+    reason: LongText
+
+
+class RecipeProposal(RequestBody):
+    recipe: LongText
+    reason: LongText
+
+
+class ProposalDecision(RequestBody):
+    decision: Literal["approve", "reject"]
+    message: str = Field(
+        max_length=4000, description="Why, for a rejection; empty for an approval"
+    )
+
+    @model_validator(mode="after")
+    def a_rejection_says_why(self) -> Self:
+        if self.decision == "reject" and not self.message.strip():
+            raise ValueError("A rejection needs a reason")
+        return self
+
+
+class RecordedDecision(ProposalDecision):
+    handler: Name
+
+
+class FromProposal(RequestBody):
+    proposal_id: int = Field(ge=1)
+
+
+class ImproverCallRequest(RequestBody):
+    model: Name
+    input_tokens: int = Field(ge=0, le=10_000_000)
+    output_tokens: int = Field(ge=0, le=10_000_000)
+    cost: Dollars = Field(ge=0)
+
+
+class BesideHandler(BaseModel):
+    """One evaluation-set claim, the agent's answer beside the handler's."""
+
+    claim_id: str
+    summary: str
+    agent: dict[str, str | float | None]
+    handler: dict[str, str | float]
+    judge: dict[str, str | float | None]
+
+
+class RoundView(BaseModel):
+    """What the improver reads: nothing from the held-out set but its scores."""
+
+    current_version: Configuration
+    scores: VersionScores
+    wrong: list[BesideHandler]
+    explained_least_well: list[BesideHandler]
+    earlier_rounds: list[dict[str, object]]
+    objectives_on_the_held_out_set: Objectives
+    noise: Margins
+    tolerance: Margins
+    rule: str
+    spending_left: float
+    models_allowed: list[AllowedModel]
+
+
+ConfigurationVersion.model_rebuild()

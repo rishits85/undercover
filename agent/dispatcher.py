@@ -179,20 +179,25 @@ def run_dispatch(concurrency: int) -> int:
 
 
 def run_evaluation(
-    labelled_set: str, tiny: bool, concurrency: int, version: int = 0
+    labelled_set: str,
+    tiny: bool,
+    concurrency: int,
+    version: int = 0,
+    round_id: int = 0,
 ) -> int:
     """Evaluate a version on copies of a labelled set's claims, by the dispatcher.
 
-    Version 0 means the current version, as for an evaluation on the Scoreboard.
+    Version 0 means the current version, as for an evaluation on the Scoreboard,
+    and round 0 an evaluation outside the improver's rounds.
     """
     configuration = (
         api.get_configuration_version(version) if version else api.get_configuration()
     )
     run = api.create_evaluation(
-        configuration["version"],
         labelled_set,
         tiny,
         concurrency,
+        (configuration["version"], round_id),
         provider.settings(configuration),
     )
     return work_run(run["run_id"], "evaluation", concurrency, configuration)

@@ -6,6 +6,7 @@ from backend.database import DATA
 
 EVALUATION = {
     "version": 1,
+    "round_id": 0,
     "concurrency": 5,
     "model": "openai/gpt-6-luna",
     "reasoning_effort": "low",

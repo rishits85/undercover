@@ -15,7 +15,7 @@ in progress for the next dispatch, so no error stops the dispatch.
 import operator
 import queue
 from dataclasses import dataclass
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.exceptions import ModelRateLimitError, ModelTimeoutError
 from langgraph.errors import NodeError
@@ -42,6 +42,7 @@ class Dispatch(TypedDict):
 
     run_id: int
     kind: str
+    configuration: dict[str, Any]
     claims: list[str]
     results: Annotated[list[str], operator.add]
 
@@ -51,6 +52,7 @@ class ClaimTask(TypedDict):
 
     run_id: int
     kind: str
+    configuration: dict[str, Any]
     claim_id: str
 
 
@@ -85,11 +87,16 @@ def list_claims(state: Dispatch):
 
 
 def fan_out(state: Dispatch):
-    """Send each claim to a claim agent."""
+    """Send each claim to a claim agent, with the configuration to use."""
     return [
         Send(
             "work_claim",
-            ClaimTask(run_id=state["run_id"], kind=state["kind"], claim_id=claim_id),
+            ClaimTask(
+                run_id=state["run_id"],
+                kind=state["kind"],
+                configuration=state["configuration"],
+                claim_id=claim_id,
+            ),
         )
         for claim_id in state["claims"]
     ]
@@ -104,6 +111,7 @@ def work_claim(state: ClaimTask, runtime: Runtime[Agents]):
             state["run_id"],
             agent,
             f"{state['kind']}-{state['run_id']}",
+            state["configuration"],
         )
     finally:
         runtime.context.free.put(agent)
@@ -138,12 +146,20 @@ def build_dispatcher():
     return builder.compile()
 
 
-def work_run(run_id: int, kind: str, concurrency: int) -> int:
+def work_run(
+    run_id: int, kind: str, concurrency: int, configuration: dict[str, Any]
+) -> int:
     """Work a run's claims with up to concurrency claim agents, then finish it."""
     status = "stopped"
     try:
         build_dispatcher().invoke(
-            {"run_id": run_id, "kind": kind, "claims": [], "results": []},
+            {
+                "run_id": run_id,
+                "kind": kind,
+                "configuration": configuration,
+                "claims": [],
+                "results": [],
+            },
             config={"max_concurrency": concurrency},
             context=Agents.numbered(concurrency),
         )
@@ -154,13 +170,29 @@ def work_run(run_id: int, kind: str, concurrency: int) -> int:
 
 
 def run_dispatch(concurrency: int) -> int:
-    """Dispatch the queue with up to concurrency claim agents at once."""
-    model, effort = provider.settings()
-    run_id = api.create_dispatch(concurrency, model, effort)["run_id"]
-    return work_run(run_id, "dispatch", concurrency)
+    """Dispatch the queue with up to N claim agents at once, on the current version."""
+    configuration = api.get_configuration()
+    run = api.create_dispatch(
+        configuration["version"], concurrency, provider.settings(configuration)
+    )
+    return work_run(run["run_id"], "dispatch", concurrency, configuration)
 
 
-def run_evaluation(labelled_set: str, tiny: bool, concurrency: int) -> int:
-    """Evaluate the agent on copies of a labelled set's claims, by the dispatcher."""
-    run = api.create_evaluation(labelled_set, tiny, concurrency, provider.settings())
-    return work_run(run["run_id"], "evaluation", concurrency)
+def run_evaluation(
+    labelled_set: str, tiny: bool, concurrency: int, version: int = 0
+) -> int:
+    """Evaluate a version on copies of a labelled set's claims, by the dispatcher.
+
+    Version 0 means the current version, as for an evaluation on the Scoreboard.
+    """
+    configuration = (
+        api.get_configuration_version(version) if version else api.get_configuration()
+    )
+    run = api.create_evaluation(
+        configuration["version"],
+        labelled_set,
+        tiny,
+        concurrency,
+        provider.settings(configuration),
+    )
+    return work_run(run["run_id"], "evaluation", concurrency, configuration)

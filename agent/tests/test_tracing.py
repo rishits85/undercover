@@ -75,7 +75,7 @@ def test_a_claim_worked_by_a_dispatch_is_a_tagged_trace_of_its_own(
     monkeypatch.setattr(tracing, "handler", lambda: recorder)
     only("CLM-1001")
     work = StubModel(messages=iter(decide("CLM-1001")))
-    monkeypatch.setattr(provider, "model", lambda: work)
+    monkeypatch.setattr(provider, "model", lambda _: work)
 
     run_id = dispatcher.run_dispatch(1)
     thread_id = client.get("/api/claims/CLM-1001").json()["thread_id"]

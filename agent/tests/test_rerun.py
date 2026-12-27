@@ -46,7 +46,7 @@ def tool_messages(stub, name):
 
 
 def test_instructions_explain_feedback(client):
-    text = client.get("/api/instructions").json()["claim"]
+    text = client.get("/api/configuration").json()["instructions"]
     assert "## Feedback from a handler" in text
 
 
@@ -102,10 +102,14 @@ def test_the_queue_picks_up_a_claim_sent_back(monkeypatch, client, database):
     real_run = harness.run_claim_graph
     worked = []
 
-    def run(claim_id, thread_id, llm=None, *, context=None):
+    def run(claim_id, thread_id, llm=None, *, context=None, configuration=None):
         worked.append(claim_id)
         return real_run(
-            claim_id, thread_id, work(claim_id, "refer", 0), context=context
+            claim_id,
+            thread_id,
+            work(claim_id, "refer", 0),
+            context=context,
+            configuration=configuration,
         )
 
     monkeypatch.setattr(harness, "run_claim_graph", run)

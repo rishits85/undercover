@@ -64,7 +64,7 @@ def agents(monkeypatch, scripts):
         for claim_id, (messages, errors) in scripts.items()
     }
     router = PerClaim(messages=iter([]), models=models)
-    monkeypatch.setattr(provider, "model", lambda: router)
+    monkeypatch.setattr(provider, "model", lambda _: router)
     return models
 
 
@@ -113,7 +113,7 @@ def test_never_more_than_n_claims_at_once(monkeypatch, client, only, concurrency
     most = [0]
     numbers = set()
 
-    def stand_in(claim_id, run_id, agent, run_tag):
+    def stand_in(claim_id, run_id, agent, run_tag, configuration):
         with lock:
             running[0] += 1
             most[0] = max(most[0], running[0])
@@ -304,7 +304,7 @@ def test_each_claim_run_gets_its_own_saver_on_one_pool(monkeypatch):
 
 def test_the_command_line_works_one_claim(monkeypatch, capsys, client):
     monkeypatch.setattr(
-        provider, "model", lambda: StubModel(messages=iter(decide("CLM-1001")))
+        provider, "model", lambda _: StubModel(messages=iter(decide("CLM-1001")))
     )
     cli.main(["CLM-1001"])
     assert capsys.readouterr().out == "CLM-1001  refer  $0.00\n"
@@ -319,7 +319,7 @@ def test_the_command_line_leaves_a_rate_limited_claim_in_progress(
     monkeypatch, capsys, client
 ):
     stub = Scripted(messages=iter(decide("CLM-1001")), errors={1: rate_limited()})
-    monkeypatch.setattr(provider, "model", lambda: stub)
+    monkeypatch.setattr(provider, "model", lambda _: stub)
     cli.main(["CLM-1001"])
     assert "CLM-1001  stays in progress: 429 Too Many Requests" in (
         capsys.readouterr().out

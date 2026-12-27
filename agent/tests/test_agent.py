@@ -69,11 +69,11 @@ def test_tools_are_named_after_backend_operations(client):
     assert set(names) <= operations
 
 
-def test_get_instructions(client):
-    instructions = client.get("/api/instructions").json()
-    assert instructions["claim"].startswith("# UnderCover Agent")
-    assert set(instructions) == {"claim"}
-    assert "## 10. How we work out your payment" not in instructions["claim"]
+def test_get_configuration(client):
+    version = client.get("/api/configuration").json()
+    assert set(version) == {"version", "instructions", "model", "reasoning_effort"}
+    assert version["instructions"].startswith("# UnderCover Agent")
+    assert "## 10. How we work out your payment" not in version["instructions"]
 
 
 def test_run_approves_and_the_graph_pays_within_the_limit(client):
@@ -142,7 +142,7 @@ def test_run_uses_the_instructions_from_the_backend(client):
     harness.run_claim_graph("CLM-1003", "thread-1", stub)
     system = stub.prompts[0][0]
     assert isinstance(system, SystemMessage)
-    assert system.content == client.get("/api/instructions").json()["claim"]
+    assert system.content == client.get("/api/configuration").json()["instructions"]
     assert "Policy Wording" not in system.content
     assert "Claims Handling Manual" not in system.content
 
@@ -176,12 +176,13 @@ def test_command_line(monkeypatch, capsys):
     assert runs == ["CLM-1001"]
 
 
-def test_model_name(monkeypatch):
+def test_model_name(monkeypatch, client):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert provider.model().model_name == "openai/gpt-6-luna"
+    version = client.get("/api/configuration").json()
+    assert provider.model(version).model_name == "openai/gpt-6-luna"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    assert provider.model().model_name == "openrouter/free"
+    assert provider.model(version).model_name == "openrouter/free"
 
 
 def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
@@ -215,7 +216,7 @@ def test_the_agent_looks_up_sections_and_the_claim_shows_what_it_read(client):
 
 
 def test_the_claim_instructions_leave_paying_to_the_system(client):
-    claim = client.get("/api/instructions").json()["claim"]
+    claim = client.get("/api/configuration").json()["instructions"]
     assert "pay_claim" not in claim
     assert "$1,000" not in claim
     assert "calculate_payout" in claim

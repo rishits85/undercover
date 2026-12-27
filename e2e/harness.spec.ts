@@ -16,6 +16,7 @@ test("the queue shows a dispatch's claims, agents, cost and summary", async ({
     concurrency: 2,
     model: "openai/gpt-6-luna",
     reasoning_effort: "low",
+    version: 1,
   });
   const runId = String(run.run_id);
   await send(

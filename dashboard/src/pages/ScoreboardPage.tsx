@@ -78,6 +78,7 @@ function EvaluationTable({
           <th>Set</th>
           <th className="num">Claims</th>
           <th className="num">Agents</th>
+          <th className="num">Version</th>
           <th>Model</th>
           <th>State</th>
           <th className="num">Decision accuracy</th>
@@ -104,6 +105,7 @@ function EvaluationTable({
             </td>
             <td className="num mono">{run.claims.length}</td>
             <td className="num mono">{run.concurrency}</td>
+            <td className="num mono">{run.version}</td>
             <td className="small">
               {run.model} ({run.reasoning_effort})
             </td>

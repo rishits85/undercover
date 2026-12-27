@@ -37,3 +37,16 @@ def test_the_agent_service_address_comes_from_the_environment(monkeypatch):
     assert str(agent_client.client().base_url) == agent_client.DEFAULT_URL
     monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent:9000")
     assert str(agent_client.client().base_url) == "http://agent:9000"
+
+
+def test_the_claim_agent_cant_read_the_scoreboard():
+    """The claim agent's client has no way to scores, grades or the answer key."""
+    names = [name for name in dir(api) if not name.startswith("_")]
+    for word in ("evaluation", "grade", "score", "round", "answer", "version"):
+        found = [n for n in names if word in n and n not in ALLOWED]
+        assert found == [], word
+
+
+ALLOWED = {"create_evaluation", "get_configuration_version"}
+"""What the dispatcher needs: making an evaluation's copies, and reading one
+version's instructions, model and effort, which hold no scores."""

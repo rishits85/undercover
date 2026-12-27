@@ -174,6 +174,8 @@ These are the places where the brief leaves a choice. Tell me if you want any of
 
 **The Configuration page (`/configuration`)** takes the place of `/instructions`. Phase 2 builds it with the current version and the list of versions, and phase 6 adds the scores and the diffs.
 
+**As built:** the settings routes are in `backend/settings_routes.py`, apart from `backend/settings.py`, which reads the settings. `backend/auth.py` needs the approval limit for its refusals, and the routes need `auth.py`, so one module would have made an import cycle. On another provider than OpenRouter, the claim agent runs that provider's own model, since the versions name OpenRouter models. `ConfirmDialog` is built here rather than in phase 6, for the Settings page.
+
 ### The judge (phase 3)
 
 **`backend/judge.py` is the only code that calls Jev:**
@@ -413,23 +415,23 @@ Builds the backend split (decision 1), `backend/auth.py`, the handlers' emails a
 
 Builds `agent_versions` and the versioned `settings`, their seeds and the two data files, the configuration and settings operations, the version on each run, the approval limit on each decision, the agent building each run from its version, and the Settings page. The Configuration page replaces the Instructions page.
 
-- [ ] Backend tests:
+- [x] Backend tests:
   - seeding makes version 1 from the instructions file with Luna at low, and settings row 1 with the lab's values and $1,000
   - a dispatch and an evaluation record the version they used
   - `get_configuration` and `get_configuration_version` hold no scores
   - `update_settings` by Dana makes a new row with who and when; by Marcus it gets a 403 and changes nothing; out-of-range values get a 422
   - a new approval limit of $2,000 leaves an earlier held claim held, and the next approval of $1,500 is paid without sign-off
   - `list_models` lists the three models with numeric prices, or with `MODEL_NAME` set only that model at `default` and $0
-- [ ] Stub-model tests:
+- [x] Stub-model tests:
   - a dispatch's claims are worked with the current version's instructions, model and effort
   - an evaluation run on version 2 uses version 2's
   - with `MODEL_NAME` set the run records that model at `default`
-- [ ] `test_the_claim_agent_cant_read_the_scoreboard` passes: no function in `agent/api.py` reads evaluations, grades, rounds, versions' scores or the answer key
-- [ ] Vitest: the Settings page shows every setting and the models allowed, saves after a confirmation for a senior handler, says why for anyone else and shows the history; the appearance switch sets `data-theme` and is remembered; the Configuration page shows the current version
-- [ ] e2e: change a setting as Dana and see it in the history; switch the theme and see the page background change and stay changed after a reload
-- [ ] `grep` finds no `get_instructions` or `/instructions` in `agent/`, `backend/` or `dashboard/src`
-- [ ] Review checklist passed on the phase's diff
-- [ ] `npm run check` is green with `.env` moved out of the way
+- [x] `test_the_claim_agent_cant_read_the_scoreboard` passes: no function in `agent/api.py` reads evaluations, grades, rounds, versions' scores or the answer key
+- [x] Vitest: the Settings page shows every setting and the models allowed, saves after a confirmation for a senior handler, says why for anyone else and shows the history; the appearance switch sets `data-theme` and is remembered; the Configuration page shows the current version
+- [x] e2e: change a setting as Dana and see it in the history; switch the theme and see the page background change and stay changed after a reload
+- [x] `grep` finds no `get_instructions` or `/instructions` in `agent/`, `backend/` or `dashboard/src`
+- [x] Review checklist passed on the phase's diff
+- [x] `npm run check` is green with `.env` moved out of the way
 
 ### Phase 3: the judge
 

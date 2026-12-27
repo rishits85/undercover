@@ -1,4 +1,10 @@
-import type { DecisionKind, LabelledSet, RunStatus, Status } from "./api";
+import type {
+  DecisionKind,
+  LabelledSet,
+  RunStatus,
+  Status,
+  VersionStatus,
+} from "./api";
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -17,6 +23,19 @@ const clock = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
   second: "2-digit",
 });
+
+const dayAndClock = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+// A moment such as a change or an approval, with its day: Dec 27, 2026, 10:00 AM.
+export function when(isoTime: string): string {
+  return dayAndClock.format(new Date(isoTime));
+}
 
 export function money(amount: number): string {
   return dollars.format(amount);
@@ -92,3 +111,10 @@ const addOnNames: Record<string, string> = {
 export function addOnName(code: string): string {
   return addOnNames[code] ?? label(code);
 }
+
+export const versionLabels: Record<VersionStatus, string> = {
+  kept: "Kept",
+  on_trial: "On trial",
+  rolled_back: "Rolled back",
+  stopped: "Stopped",
+};

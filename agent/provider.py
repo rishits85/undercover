@@ -1,10 +1,20 @@
-"""Where the agent's model runs: an OpenAI-compatible API chosen by MODEL_PROVIDER."""
+"""Where the agent's model runs: an OpenAI-compatible API chosen by MODEL_PROVIDER.
+
+On OpenRouter the claim agent runs the model and reasoning effort of the
+configuration's version it is given. Another provider runs its own model.
+MODEL_NAME, when set, picks the model everywhere, at the provider's default
+reasoning effort, recorded as "default".
+"""
 
 import os
 from dataclasses import dataclass
+from typing import Any
 
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
+
+DEFAULT_EFFORT = "default"
+"""No reasoning effort set, so the provider's own default applies."""
 
 
 class ProviderError(Exception):
@@ -16,7 +26,8 @@ class Provider:
     label: str
     base_url: str
     key: str | None
-    model: str
+    model: str | None
+    """The model it runs, or None to run the configuration's."""
     reasoning_effort: str | None = None
 
 
@@ -29,8 +40,7 @@ def provider() -> Provider:
                 "OpenRouter",
                 "https://openrouter.ai/api/v1",
                 "OPENROUTER_API_KEY",
-                "openai/gpt-6-luna",
-                "low",
+                None,
             )
         case "ollama":
             return Provider(
@@ -65,21 +75,23 @@ def provider() -> Provider:
     )
 
 
-def settings() -> tuple[str, str]:
-    """Return the model a run uses and its reasoning effort, "none" when unset."""
+def settings(configuration: dict[str, Any]) -> tuple[str, str]:
+    """Return the model a run uses and its reasoning effort, given its version."""
+    if name := os.getenv("MODEL_NAME"):
+        return name, DEFAULT_EFFORT
     chosen = provider()
-    name = os.getenv("MODEL_NAME")
-    effort = None if name else chosen.reasoning_effort
-    return name or chosen.model, effort or "none"
+    if chosen.model is None:
+        return configuration["model"], configuration["reasoning_effort"]
+    return chosen.model, chosen.reasoning_effort or DEFAULT_EFFORT
 
 
-def model() -> ChatOpenAI:
-    """Return the provider's model, or the one named in MODEL_NAME."""
+def model(configuration: dict[str, Any]) -> ChatOpenAI:
+    """Return the model a run uses, given the version of the configuration."""
     chosen = provider()
-    name, effort = settings()
+    name, effort = settings(configuration)
     return ChatOpenAI(
         model=name,
         base_url=chosen.base_url,
         api_key=SecretStr(os.environ[chosen.key] if chosen.key else "ollama"),
-        reasoning_effort=None if effort == "none" else effort,
+        reasoning_effort=None if effort == DEFAULT_EFFORT else effort,
     )

@@ -3,7 +3,6 @@
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -19,6 +18,8 @@ from sqlalchemy import Connection, RowMapping, delete, func, insert, select, upd
 from backend import agent_client
 from backend.auth import Senior, SignedIn
 from backend.auth import router as auth_router
+from backend.configuration import find_version
+from backend.configuration import router as configuration_router
 from backend.connection import (
     Database,
     dollars,
@@ -66,7 +67,6 @@ from backend.models import (
     Feedback,
     FinishRunRequest,
     Handler,
-    Instructions,
     ModelCall,
     ModelCallRequest,
     Payment,
@@ -95,9 +95,9 @@ from backend.models import (
 from backend.payout import work_out_payout
 from backend.scoring import Answer, Scored, is_right, measure, mistake_cost
 from backend.settings import approval_limit
+from backend.settings_routes import router as settings_router
 from backend.summary import build_summary
 
-HERE = Path(__file__).parent
 FAILURES_FOR_A_HANDLER = 2
 
 
@@ -340,14 +340,6 @@ def get_claim_history(customer_id: CustomerId, db: Database) -> list[PreviousCla
     return [PreviousClaim(**claim) for claim in record["previous_claims"]]
 
 
-@router.get("/instructions", operation_id="get_instructions")
-def get_instructions() -> Instructions:
-    """Get the claim agent's instructions for working a claim."""
-    return Instructions(
-        claim=(HERE / "instructions_claim.md").read_text(encoding="utf-8")
-    )
-
-
 @router.get("/documents/{document}/sections", operation_id="list_sections")
 def list_sections(document: DocumentName, db: Database) -> list[SectionTitle]:
     """List the numbered sections of the policy wording or the claims manual."""
@@ -490,7 +482,8 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
         raise HTTPException(409, f"Claim {claim_id} has already been decided")
     if claim["status"] != "in_progress":
         raise HTTPException(409, f"Claim {claim_id} is not in progress")
-    held = request.decision == "approve" and payout > approval_limit(db)
+    limit = approval_limit(db)
+    held = request.decision == "approve" and payout > limit
     decision_id = db.execute(
         insert(decisions)
         .values(
@@ -500,6 +493,7 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
             section=request.section,
             reason=request.reason,
             decided_at=now(),
+            approval_limit=limit,
         )
         .returning(decisions.c.decision_id)
     ).scalar_one()
@@ -645,10 +639,10 @@ def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim
             409,
             f"Claim {claim_id} has already been paid {dollars(claim['amount_paid'])}",
         )
-    if claim["payout"] > approval_limit(db) and claim["signed_off_at"] is None:
+    limit = claim["approval_limit"]
+    if claim["payout"] > limit and claim["signed_off_at"] is None:
         raise HTTPException(
-            403,
-            f"A payout over {dollars(approval_limit(db))} needs a handler's sign-off",
+            403, f"A payout over {dollars(limit)} needs a handler's sign-off"
         )
     if amount != left:
         message = f"The amount must be the approved payout of {dollars(left)}"
@@ -794,6 +788,7 @@ def create_dispatch(request: CreateDispatchRequest, db: Database) -> Run:
         insert(runs)
         .values(
             kind="dispatch",
+            version=find_version(db, request.version)["version"],
             concurrency=request.concurrency,
             model=request.model,
             reasoning_effort=request.reasoning_effort,
@@ -893,6 +888,7 @@ def create_evaluation(request: CreateEvaluationRequest, db: Database) -> Run:
         insert(runs)
         .values(
             kind="evaluation",
+            version=find_version(db, request.version)["version"],
             concurrency=request.concurrency,
             model=request.model,
             reasoning_effort=request.reasoning_effort,
@@ -1041,3 +1037,5 @@ def stop_unfinished_runs(db: Database) -> list[Run]:
 
 app.include_router(router)
 app.include_router(auth_router)
+app.include_router(configuration_router)
+app.include_router(settings_router)

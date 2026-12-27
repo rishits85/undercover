@@ -8,7 +8,7 @@ def started(client, claim_id="CLM-1001"):
 
 
 def a_run(client):
-    body = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
+    body = {"version": 1, "concurrency": 3, "model": "m", "reasoning_effort": "low"}
     return client.post("/api/dispatches", json=body).json()["run_id"]
 
 

@@ -21,13 +21,12 @@ test("a claim opens from the queue", async ({ page }) => {
   await expect(page.getByText("POL-2001")).toBeVisible();
 });
 
-test("the header opens the instructions", async ({ page }) => {
+test("the header opens the claim agent's configuration", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Instructions" }).click();
-  await expect(page).toHaveURL("/instructions");
+  await page.getByRole("link", { name: "Configuration" }).click();
+  await expect(page).toHaveURL("/configuration");
   await expect(
-    page.getByRole("heading", { name: "Working a claim" }),
+    page.getByRole("heading", { name: "Current version: version 1" }),
   ).toBeVisible();
   await expect(page.getByText(/What a sound decision rests on/)).toBeVisible();
-  await expect(page.getByText(/Running the queue/)).toHaveCount(0);
 });

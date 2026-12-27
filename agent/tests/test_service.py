@@ -33,7 +33,7 @@ def test_resume_refuses_a_bad_claim_id(agent, claim_id):
 
 def test_a_sign_off_reaching_the_service_pays_the_claim(monkeypatch, client, agent):
     stub = model(call("get_claim"), decision(payout=1350.0), AIMessage("Approved."))
-    monkeypatch.setattr(provider, "model", lambda: stub)
+    monkeypatch.setattr(provider, "model", lambda _: stub)
     harness.run_claim_graph("CLM-1002", "t-1")
     client.post("/api/claims/CLM-1002/sign-off")
 
@@ -47,7 +47,7 @@ def test_a_sign_off_reaching_the_service_pays_the_claim(monkeypatch, client, age
 
 
 def test_resume_leaves_a_claim_with_nothing_to_carry_on(monkeypatch, client, agent):
-    monkeypatch.setattr(provider, "model", lambda: pytest.fail("no model"))
+    monkeypatch.setattr(provider, "model", lambda _: pytest.fail("no model"))
     assert agent.post("/api/claims/CLM-1001/resume").status_code == 202
     assert client.get("/api/claims/CLM-1001").json()["status"] == "waiting"
 
@@ -107,7 +107,7 @@ def test_a_dispatch_that_breaks_frees_the_lock(monkeypatch, agent):
 
 
 def test_starting_marks_runs_a_restart_ended_as_stopped(client):
-    body = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
+    body = {"version": 1, "concurrency": 3, "model": "m", "reasoning_effort": "low"}
     run_id = client.post("/api/dispatches", json=body).json()["run_id"]
     service.stop_unfinished_runs()
     assert client.get("/api/dispatches/latest").json()["run_id"] == run_id

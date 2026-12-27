@@ -51,8 +51,14 @@ def get_claim_history(customer_id: str) -> list[dict[str, Any]]:
     return call("GET", f"/customers/{customer_id}/claims")
 
 
-def get_instructions() -> dict[str, str]:
-    return call("GET", "/instructions")
+def get_configuration() -> dict[str, Any]:
+    """The current version of the claim agent's configuration, with no scores."""
+    return call("GET", "/configuration")
+
+
+def get_configuration_version(version: int) -> dict[str, Any]:
+    """One version of the claim agent's configuration, with no scores."""
+    return call("GET", f"/configuration/versions/{version}")
 
 
 def list_sections(document: str) -> list[dict[str, Any]]:
@@ -115,9 +121,11 @@ def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
 
 
 def create_dispatch(
-    concurrency: int, model: str, reasoning_effort: str
+    version: int, concurrency: int, settings: tuple[str, str]
 ) -> dict[str, Any]:
+    model, reasoning_effort = settings
     body = {
+        "version": version,
         "concurrency": concurrency,
         "model": model,
         "reasoning_effort": reasoning_effort,
@@ -126,10 +134,15 @@ def create_dispatch(
 
 
 def create_evaluation(
-    labelled_set: str, tiny: bool, concurrency: int, settings: tuple[str, str]
+    version: int,
+    labelled_set: str,
+    tiny: bool,
+    concurrency: int,
+    settings: tuple[str, str],
 ) -> dict[str, Any]:
     model, reasoning_effort = settings
     body = {
+        "version": version,
         "labelled_set": labelled_set,
         "tiny": tiny,
         "concurrency": concurrency,

@@ -1,5 +1,10 @@
-import type { DecisionKind, RunStatus, Status } from "../api";
-import { decisionLabels, runLabels, statusLabels } from "../format";
+import type { DecisionKind, RunStatus, Status, VersionStatus } from "../api";
+import {
+  decisionLabels,
+  runLabels,
+  statusLabels,
+  versionLabels,
+} from "../format";
 
 export function StatusChip({ status }: Readonly<{ status: Status }>) {
   return (
@@ -30,4 +35,14 @@ export function DecisionChip({
 
 export function RunChip({ status }: Readonly<{ status: RunStatus }>) {
   return <span className={`chip run-${status}`}>{runLabels[status]}</span>;
+}
+
+export function VersionChip({
+  status,
+  current,
+}: Readonly<{ status: VersionStatus; current: boolean }>) {
+  if (current) return <span className="chip version-current">Current</span>;
+  return (
+    <span className={`chip version-${status}`}>{versionLabels[status]}</span>
+  );
 }

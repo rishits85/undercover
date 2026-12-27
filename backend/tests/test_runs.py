@@ -12,7 +12,12 @@ def fail(client, claim_id, thread="t"):
     ).json()
 
 
-DISPATCH = {"concurrency": 3, "model": "openai/gpt-6-luna", "reasoning_effort": "low"}
+DISPATCH = {
+    "version": 1,
+    "concurrency": 3,
+    "model": "openai/gpt-6-luna",
+    "reasoning_effort": "low",
+}
 
 
 def dispatch(client, **change):

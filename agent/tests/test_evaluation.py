@@ -74,9 +74,9 @@ def test_each_copy_is_tagged_with_its_evaluation(monkeypatch, client):
     tags = []
     real = harness.run_claim
 
-    def run_claim(claim_id, run_id=0, agent=0, run_tag=""):
+    def run_claim(claim_id, run_id=0, agent=0, run_tag="", configuration=None):
         tags.append(run_tag)
-        return real(claim_id, run_id, agent, run_tag)
+        return real(claim_id, run_id, agent, run_tag, configuration)
 
     monkeypatch.setattr(harness, "run_claim", run_claim)
     agents(monkeypatch, tiny_scripts(1))

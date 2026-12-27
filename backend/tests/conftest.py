@@ -73,3 +73,22 @@ def agent_calls(monkeypatch):
         ),
     )
     return calls
+
+
+def change_settings(client, **values):
+    """Change some of the settings as the client's handler, keeping the rest."""
+    current = client.get("/api/settings").json()
+    body = {key: current[key] for key in SETTINGS} | values
+    response = client.put("/api/settings", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+SETTINGS = (
+    "approval_limit",
+    "objectives",
+    "noise",
+    "tolerance",
+    "round_spending_limit",
+    "improver_concurrency",
+)

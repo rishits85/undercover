@@ -90,6 +90,7 @@ export interface RunClaim {
 export interface Run {
   run_id: number;
   kind: "dispatch" | "evaluation";
+  version: number;
   concurrency: number;
   model: string;
   reasoning_effort: string;
@@ -214,6 +215,55 @@ export interface Step {
   created_at: string;
 }
 
+export interface Configuration {
+  version: number;
+  instructions: string;
+  model: string;
+  reasoning_effort: string;
+}
+
+export type VersionStatus = "kept" | "on_trial" | "rolled_back" | "stopped";
+
+export interface ConfigurationVersion extends Configuration {
+  what_changed: string;
+  reason: string;
+  proposed_by: string;
+  approved_by: string;
+  approved_at: string;
+  round_id: number | null;
+  status: VersionStatus;
+  current: boolean;
+}
+
+export interface Margins {
+  accuracy: number;
+  grade: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+}
+
+export interface SettingsValues {
+  approval_limit: number;
+  objectives: { accuracy: number; grade: number };
+  noise: Margins;
+  tolerance: Margins;
+  round_spending_limit: number;
+  improver_concurrency: number;
+}
+
+export interface Settings extends SettingsValues {
+  settings_id: number;
+  changed_by: string;
+  changed_at: string;
+}
+
+export interface AllowedModel {
+  model: string;
+  reasoning_efforts: string[];
+  input_price: number;
+  output_price: number;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -239,14 +289,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
-function post<T>(path: string, body?: object): Promise<T> {
-  if (body === undefined) return request<T>(path, { method: "POST" });
+function send<T>(method: "POST" | "PUT", path: string, body?: object) {
+  if (body === undefined) return request<T>(path, { method });
   return request<T>(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
+
+const post = <T>(path: string, body?: object) => send<T>("POST", path, body);
 
 const claimPath = (claimId: string) =>
   `/api/claims/${encodeURIComponent(claimId)}`;
@@ -262,7 +314,14 @@ export const api = {
     request<PreviousClaim[]>(
       `/api/customers/${encodeURIComponent(customerId)}/claims`,
     ),
-  getInstructions: () => request<{ claim: string }>("/api/instructions"),
+  getConfiguration: () => request<Configuration>("/api/configuration"),
+  listConfigurationVersions: () =>
+    request<ConfigurationVersion[]>("/api/configuration/versions"),
+  getSettings: () => request<Settings>("/api/settings"),
+  listSettingsChanges: () => request<Settings[]>("/api/settings/changes"),
+  updateSettings: (values: SettingsValues) =>
+    send<Settings>("PUT", "/api/settings", values),
+  listModels: () => request<AllowedModel[]>("/api/models"),
   getLatestDispatch: () =>
     request<Run>("/api/dispatches/latest").catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) return null;

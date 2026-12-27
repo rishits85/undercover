@@ -32,8 +32,8 @@ function DispatchDetails({ run }: Readonly<{ run: Run }>) {
         <span className="mono">Dispatch {run.run_id}</span>
         <RunChip status={run.status} />
         <span className="muted small">
-          {run.concurrency} claim agents at once, {run.model} (
-          {run.reasoning_effort} reasoning)
+          Version {run.version}, {run.concurrency} claim agents at once,{" "}
+          {run.model} ({run.reasoning_effort} reasoning)
         </span>
       </div>
       <div className="run-totals">

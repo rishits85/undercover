@@ -9,6 +9,7 @@ each connection. Otherwise it uses SQLite at UNDERCOVER_DB or undercover.db.
 import json
 import os
 import re
+from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,8 @@ from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+CLAIM_INSTRUCTIONS = Path(__file__).parent / "instructions_claim.md"
+SEEDED_BY = "UnderCover"
 SCHEMA = "undercover"
 MAX_CONNECTIONS = 4
 WAIT_FOR_CONNECTION = 300
@@ -46,8 +49,28 @@ metadata = MetaData()
 settings = Table(
     "settings",
     metadata,
-    Column("payout_approval_limit", Float, nullable=False),
+    Column("settings_id", Integer, primary_key=True, autoincrement=True),
+    Column("values", Text, nullable=False),
+    Column("changed_by", String, nullable=False),
+    Column("changed_at", String, nullable=False),
 )
+"""Every version of the platform's settings, as JSON; the newest is current."""
+agent_versions = Table(
+    "agent_versions",
+    metadata,
+    Column("version", Integer, primary_key=True, autoincrement=False),
+    Column("instructions", Text, nullable=False),
+    Column("model", String, nullable=False),
+    Column("reasoning_effort", String, nullable=False),
+    Column("what_changed", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("proposed_by", String, nullable=False),
+    Column("approved_by", String, nullable=False),
+    Column("approved_at", String, nullable=False),
+    Column("round_id", Integer),
+    Column("status", String, nullable=False),
+)
+"""The claim agent's configuration in versions. The newest kept one is current."""
 handlers = Table(
     "handlers",
     metadata,
@@ -95,6 +118,7 @@ decisions = Table(
     Column("section", Text, nullable=False),
     Column("reason", Text, nullable=False),
     Column("decided_at", String, nullable=False),
+    Column("approval_limit", Float, nullable=False),
     Column("signed_off_by", String),
     Column("signed_off_at", String),
 )
@@ -113,6 +137,7 @@ runs = Table(
     metadata,
     Column("run_id", Integer, primary_key=True, autoincrement=True),
     Column("kind", String, nullable=False),
+    Column("version", ForeignKey("agent_versions.version"), nullable=False),
     Column("concurrency", Integer, nullable=False),
     Column("model", String, nullable=False),
     Column("reasoning_effort", String, nullable=False),
@@ -233,6 +258,7 @@ claim_view = select(
     decisions.c.section,
     decisions.c.reason,
     decisions.c.decided_at,
+    decisions.c.approval_limit,
     decisions.c.signed_off_by,
     decisions.c.signed_off_at,
     payments.c.amount,
@@ -338,6 +364,7 @@ def seed() -> dict[str, int]:
     ]
     wording = (DATA / "policy_wording.md").read_text(encoding="utf-8")
     manual = (DATA / "claims_manual.md").read_text(encoding="utf-8")
+    seeded_at = datetime.now(UTC).isoformat(timespec="seconds")
     database = engine()
     if database.dialect.name == "sqlite":
         database_path().unlink(missing_ok=True)
@@ -349,7 +376,29 @@ def seed() -> dict[str, int]:
         metadata.create_all(db)
         db.execute(
             insert(settings),
-            {"payout_approval_limit": company["payout_approval_limit"]},
+            {
+                "values": json.dumps(
+                    {"approval_limit": company["payout_approval_limit"]}
+                    | load("improvement.json")
+                ),
+                "changed_by": SEEDED_BY,
+                "changed_at": seeded_at,
+            },
+        )
+        db.execute(
+            insert(agent_versions),
+            {
+                "version": 1,
+                "instructions": CLAIM_INSTRUCTIONS.read_text(encoding="utf-8"),
+                "model": "openai/gpt-6-luna",
+                "reasoning_effort": "low",
+                "what_changed": "The claim agent as it was before versions",
+                "reason": "The starting point",
+                "proposed_by": SEEDED_BY,
+                "approved_by": SEEDED_BY,
+                "approved_at": seeded_at,
+                "status": "kept",
+            },
         )
         db.execute(
             insert(sections),

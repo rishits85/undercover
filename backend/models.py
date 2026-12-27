@@ -186,10 +186,6 @@ class Step(BaseModel):
     created_at: str
 
 
-class Instructions(BaseModel):
-    claim: str
-
-
 class RequestBody(BaseModel):
     """A request body: every field is bounded and unknown fields are refused."""
 
@@ -313,6 +309,7 @@ class RunClaim(BaseModel):
 class Run(BaseModel):
     run_id: int
     kind: RunKind
+    version: int
     concurrency: int
     model: str
     reasoning_effort: str
@@ -331,6 +328,7 @@ Concurrency = Annotated[int, Field(ge=1, le=25, description="Claim agents at onc
 
 
 class CreateDispatchRequest(RequestBody):
+    version: int = Field(ge=1, le=100_000, description="The configuration's version")
     concurrency: Concurrency
     model: str = Field(min_length=1, max_length=200)
     reasoning_effort: str = Field(min_length=1, max_length=20)
@@ -347,6 +345,7 @@ class EvaluationRequest(RequestBody):
 
 
 class CreateEvaluationRequest(EvaluationRequest):
+    version: int = Field(ge=1, le=100_000, description="The configuration's version")
     model: str = Field(min_length=1, max_length=200)
     reasoning_effort: str = Field(min_length=1, max_length=20)
 
@@ -428,3 +427,72 @@ class Work(BaseModel):
     started_at: str
     finished_at: str | None
     seconds: float | None
+
+
+class Objectives(RequestBody):
+    """Floors on the held-out set, below which no version is kept."""
+
+    accuracy: float = Field(ge=0, le=1, description="Share of claims right")
+    grade: float = Field(ge=0, le=3, description="The judge's average, 0 to 3")
+
+
+class Margins(RequestBody):
+    """How far each measure moves: accuracy and grade as differences, cost and
+    time as fractions of the old value."""
+
+    accuracy: float = Field(ge=0, le=1)
+    grade: float = Field(ge=0, le=3)
+    cost_per_claim: float = Field(ge=0, le=10)
+    seconds_per_claim: float = Field(ge=0, le=10)
+
+
+class SettingsValues(RequestBody):
+    approval_limit: Dollars = Field(
+        ge=1, le=1_000_000, description="Payouts over this need a sign-off"
+    )
+    objectives: Objectives
+    noise: Margins = Field(description="How far a measure must improve to count")
+    tolerance: Margins = Field(description="How far a measure may get worse")
+    round_spending_limit: Dollars = Field(
+        ge=0, le=100, description="What one round may spend, in US dollars"
+    )
+    improver_concurrency: Concurrency = Field(
+        description="Claim agents at once in the improver's evaluations"
+    )
+
+
+class Settings(SettingsValues):
+    settings_id: int
+    changed_by: str
+    changed_at: str
+
+
+class AllowedModel(BaseModel):
+    model: str
+    reasoning_efforts: list[str]
+    input_price: float = Field(description="US dollars per million input tokens")
+    output_price: float = Field(description="US dollars per million output tokens")
+
+
+VersionStatus = Literal["kept", "on_trial", "rolled_back", "stopped"]
+VersionNumber = Annotated[int, Path(ge=1, le=100_000)]
+
+
+class Configuration(BaseModel):
+    """What the claim agent works from in one version: no scores."""
+
+    version: int
+    instructions: str
+    model: str
+    reasoning_effort: str
+
+
+class ConfigurationVersion(Configuration):
+    what_changed: str
+    reason: str
+    proposed_by: str
+    approved_by: str
+    approved_at: str
+    round_id: int | None
+    status: VersionStatus
+    current: bool

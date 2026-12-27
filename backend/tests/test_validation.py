@@ -24,7 +24,12 @@ def test_malformed_ids_are_refused(client, path):
         ("/api/claims/CLM-1001/rerun", {"handler_id": "HND-01", "feedback": "x"}),
         (
             "/api/dispatches",
-            {"concurrency": 3, "model": "m", "reasoning_effort": "x" * 21},
+            {
+                "version": 1,
+                "concurrency": 3,
+                "model": "m",
+                "reasoning_effort": "x" * 21,
+            },
         ),
     ],
 )

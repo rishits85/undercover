@@ -4,7 +4,12 @@ import pytest
 
 from backend.database import DATA
 
-EVALUATION = {"concurrency": 5, "model": "openai/gpt-6-luna", "reasoning_effort": "low"}
+EVALUATION = {
+    "version": 1,
+    "concurrency": 5,
+    "model": "openai/gpt-6-luna",
+    "reasoning_effort": "low",
+}
 
 
 def evaluate(client, labelled_set="evaluation", tiny=False):
@@ -146,7 +151,7 @@ def test_evaluations_are_listed_newest_first(client):
 
 def test_an_evaluation_is_found_by_its_id(client):
     assert client.get("/api/evaluations/99").status_code == 404
-    body = {"concurrency": 3, "model": "m", "reasoning_effort": "low"}
+    body = {"version": 1, "concurrency": 3, "model": "m", "reasoning_effort": "low"}
     dispatch = client.post("/api/dispatches", json=body).json()["run_id"]
     assert client.get(f"/api/evaluations/{dispatch}").status_code == 404
     assert client.get(f"/api/runs/{dispatch}").json()["kind"] == "dispatch"

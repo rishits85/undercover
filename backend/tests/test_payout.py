@@ -1,7 +1,6 @@
-import sqlite3
-from contextlib import closing
-
 import pytest
+
+from backend.tests.conftest import change_settings
 
 
 def line(description, amount, kind="item", **counts):
@@ -104,9 +103,8 @@ def test_sign_off_is_needed_just_over_the_limit(client, amount, held):
     assert result["needs_sign_off"] is held
 
 
-def test_the_limit_comes_from_the_settings(client, database):
-    with closing(sqlite3.connect(database)) as db, db:
-        db.execute("UPDATE settings SET payout_approval_limit = 500")
+def test_the_limit_comes_from_the_settings(client):
+    change_settings(client, approval_limit=500)
     bill = [line("Hospital bill", 650, "expense")]
     result = payout(client, "CLM-1001", "emergency_medical", bill).json()
     assert result["payout"] == 600.0

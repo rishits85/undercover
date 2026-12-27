@@ -133,20 +133,6 @@ it("shows other errors loading a claim", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("Server error");
 });
 
-it("shows the agent's instructions read only", async () => {
-  stubApi({
-    "GET /api/instructions": { claim: "# A claim" },
-  });
-  renderAt("/instructions");
-  expect(await screen.findByText("# A claim")).toBeDefined();
-  expect(screen.queryByText(/Running the queue/)).toBeNull();
-  expect(
-    screen.getByRole("heading", { name: "Working a claim" }),
-  ).toBeDefined();
-  expect(screen.queryByRole("textbox")).toBeNull();
-  expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
-});
-
 it("says when a page doesn't exist", async () => {
   stubApi({});
   renderAt("/nowhere");

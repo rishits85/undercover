@@ -27,6 +27,7 @@ function renderAt(path: string) {
 const run: Run = {
   run_id: 7,
   kind: "evaluation",
+  version: 1,
   concurrency: 25,
   model: "openai/gpt-6-luna",
   reasoning_effort: "low",

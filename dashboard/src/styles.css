@@ -23,8 +23,22 @@
   background: var(--page);
 }
 
+/* Dark mode follows the computer, unless the Settings page chose light or dark,
+   which sets data-theme on the page. */
+:root[data-theme="dark"] {
+  --page: #04232e;
+  --panel: #000000;
+  --inset: #0a1d24;
+  --ink: var(--sea-mist);
+  --muted: #93aab1;
+  --link: #6fcbe8;
+  --green-text: #6ff0c9;
+
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #04232e;
     --panel: #000000;
     --inset: #0a1d24;
@@ -210,8 +224,22 @@ p {
   color: #ffffff;
 }
 
-.run-running {
+.run-running,
+.version-on_trial {
   background: var(--marigold);
+}
+
+.version-current {
+  background: var(--sea-green);
+}
+
+.version-kept {
+  background: var(--sea-mist);
+}
+
+.version-rolled_back,
+.version-stopped {
+  background: var(--coral);
 }
 
 .run-finished {
@@ -653,4 +681,133 @@ button.secondary {
 .stacked-form button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--midnight) 45%, transparent);
+}
+
+.dialog {
+  position: static;
+  width: min(480px, calc(100% - 32px));
+  border: none;
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.dialog-body {
+  margin: 8px 0 20px;
+}
+
+.dialog-actions,
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.form-actions {
+  margin-top: 16px;
+}
+
+.dialog-actions button:not(.secondary),
+.form-actions button:not(.secondary) {
+  font: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+.form-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-form {
+  border: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px 32px;
+}
+
+.settings-group {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.settings-wide {
+  grid-column: 1 / -1;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-table .setting > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.settings-table .setting {
+  justify-content: flex-end;
+}
+
+.setting-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-input input {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  width: 110px;
+  text-align: right;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.setting-input .muted {
+  min-width: 70px;
+  font-size: 0.85rem;
+}
+
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.instructions-title {
+  margin: 16px 0 8px;
 }

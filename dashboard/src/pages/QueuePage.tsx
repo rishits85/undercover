@@ -42,7 +42,7 @@ export function QueuePage() {
         })}
       </section>
       <DispatchPanel />
-      <section className="panel table-scroll">
+      <section className="panel table-scroll" aria-label="Queue">
         <table className="table">
           <thead>
             <tr>

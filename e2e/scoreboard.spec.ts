@@ -76,10 +76,12 @@ test("an evaluation played out appears on the scoreboard and opens to its claims
   await claims.getByRole("link", { name: copies[0] }).click();
   await expect(page.getByText(/It never shows in the queue/)).toBeVisible();
 
-  // The other specs work queue claims at the same time, so this checks the
-  // copies stay out of the queue rather than comparing its counts.
+  // The other specs work queue claims and dispatches at the same time, so this
+  // counts the queue's own rows, not the latest dispatch's.
   await page.goto("/");
-  await expect(page.locator("tbody tr")).toHaveCount(25);
+  await expect(
+    page.getByLabel("Queue", { exact: true }).locator("tbody tr"),
+  ).toHaveCount(25);
   for (const copy of copies)
     await expect(page.getByRole("link", { name: copy })).toHaveCount(0);
 });

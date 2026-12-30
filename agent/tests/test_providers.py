@@ -26,7 +26,7 @@ def test_openrouter_is_the_default(keys):
     assert settings(provider.model()) == (
         "https://openrouter.ai/api/v1",
         "openrouter-key",
-        "deepseek/deepseek-v4.1-flash",
+        "openai/gpt-6-luna",
         "low",
     )
 
@@ -39,7 +39,7 @@ def test_openrouter_is_the_default(keys):
             (
                 "https://openrouter.ai/api/v1",
                 "openrouter-key",
-                "deepseek/deepseek-v4.1-flash",
+                "openai/gpt-6-luna",
                 "low",
             ),
         ),
@@ -85,7 +85,7 @@ def test_an_unknown_provider_stops(monkeypatch, capsys, keys):
     monkeypatch.setenv("MODEL_PROVIDER", "foo")
     with pytest.raises(provider.ProviderError, match='Unknown MODEL_PROVIDER "foo"'):
         provider.model()
-    cli.main([])
+    cli.main(["CLM-1001"])
     assert capsys.readouterr().out == (
         'Unknown MODEL_PROVIDER "foo": use openrouter, ollama, cerebras or runpod.\n'
     )
@@ -106,3 +106,12 @@ def test_a_missing_key_is_named(monkeypatch):
     monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
     with pytest.raises(KeyError, match="CEREBRAS_API_KEY"):
         provider.model()
+
+
+def test_settings_name_the_model_and_effort(monkeypatch, keys):
+    assert provider.settings() == ("openai/gpt-6-luna", "low")
+    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
+    assert provider.settings() == ("openrouter/free", "none")
+    monkeypatch.setenv("MODEL_PROVIDER", "ollama")
+    monkeypatch.delenv("MODEL_NAME")
+    assert provider.settings() == ("qwen3.5:4b", "none")

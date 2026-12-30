@@ -29,7 +29,7 @@ def provider() -> Provider:
                 "OpenRouter",
                 "https://openrouter.ai/api/v1",
                 "OPENROUTER_API_KEY",
-                "deepseek/deepseek-v4.1-flash",
+                "openai/gpt-6-luna",
                 "low",
             )
         case "ollama":
@@ -65,13 +65,21 @@ def provider() -> Provider:
     )
 
 
+def settings() -> tuple[str, str]:
+    """Return the model a run uses and its reasoning effort, "none" when unset."""
+    chosen = provider()
+    name = os.getenv("MODEL_NAME")
+    effort = None if name else chosen.reasoning_effort
+    return name or chosen.model, effort or "none"
+
+
 def model() -> ChatOpenAI:
     """Return the provider's model, or the one named in MODEL_NAME."""
     chosen = provider()
-    name = os.getenv("MODEL_NAME")
+    name, effort = settings()
     return ChatOpenAI(
-        model=name or chosen.model,
+        model=name,
         base_url=chosen.base_url,
         api_key=SecretStr(os.environ[chosen.key] if chosen.key else "ollama"),
-        reasoning_effort=None if name else chosen.reasoning_effort,
+        reasoning_effort=None if effort == "none" else effort,
     )

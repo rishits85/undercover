@@ -1,9 +1,16 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Claim, Run } from "./api";
-import { claim, history, policy, stubApi, summary } from "./testing";
+import { Refusal, claim, history, policy, stubApi, summary } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -20,80 +27,108 @@ function renderAt(path: string) {
 }
 
 const run: Run = {
-  run_id: 1,
-  cap: 5,
+  run_id: 4,
+  kind: "dispatch",
+  concurrency: 3,
+  model: "openai/gpt-6-luna",
+  reasoning_effort: "low",
+  labelled_set: null,
+  tiny: false,
   status: "running",
-  started_at: "2026-12-13T10:00:00+00:00",
+  started_at: "2026-12-26T10:00:00.000+00:00",
   finished_at: null,
   summary: null,
-  todos: [
-    { text: "CLM-1001: trip delay", status: "done" },
-    { text: "CLM-1002: baggage", status: "in_progress" },
-    { text: "CLM-1003: medical", status: "to_do" },
-    { text: "CLM-1004: theft", status: "left_for_handler" },
+  cost: 0.0421,
+  seconds: 133,
+  claims: [
+    {
+      claim_id: "CLM-1001",
+      summary: "Flight home canceled",
+      status: "decided",
+      decision: "approve",
+      payout: 420,
+      agent: 2,
+      started_at: "2026-12-26T10:00:01.000+00:00",
+      seconds: 41,
+      cost: 0.0123,
+    },
+    {
+      claim_id: "CLM-1003",
+      summary: "Hospital visit abroad",
+      status: "in_progress",
+      decision: null,
+      payout: null,
+      agent: 1,
+      started_at: "2026-12-26T10:00:01.000+00:00",
+      seconds: 0,
+      cost: 0,
+    },
   ],
 };
 
-it("shows nothing about a run when there has been none", async () => {
+it("says when no dispatch has run yet", async () => {
   stubApi({ "GET /api/claims": [summary] });
   renderAt("/");
-  await screen.findByRole("link", { name: "CLM-1002" });
-  expect(screen.queryByText("Current run")).toBeNull();
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  expect(panel.getByText("No dispatch has run yet.")).toBeDefined();
 });
 
-it("shows the to-do list with each state", async () => {
-  stubApi({ "GET /api/claims": [summary], "GET /api/runs/latest": run });
+it("shows the dispatch's claims, agents, cost and time", async () => {
+  stubApi({ "GET /api/claims": [summary], "GET /api/dispatches/latest": run });
   renderAt("/");
-  const panel = within(await screen.findByLabelText("Current run"));
-  expect(panel.getByText("Capped at 5 claims, still working")).toBeDefined();
-  const states = {
-    Done: "chip todo-done",
-    "In progress": "chip todo-in_progress",
-    "To do": "chip todo-to_do",
-    "Left for a handler": "chip todo-left_for_handler",
-  };
-  for (const [label, classes] of Object.entries(states))
-    expect(panel.getByText(label).className).toBe(classes);
-  expect(panel.getByText("CLM-1004: theft")).toBeDefined();
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  expect(await panel.findByText("Dispatch 4")).toBeDefined();
+  expect(panel.getByText("Running").className).toBe("chip run-running");
+  expect(
+    panel.getByText(/3 claim agents at once, openai\/gpt-6-luna/),
+  ).toBeDefined();
+  expect(panel.getByText("$0.0421")).toBeDefined();
+  expect(panel.getByText("2m 13s")).toBeDefined();
+  const row = within(panel.getByRole("row", { name: /CLM-1001/ }));
+  expect(row.getByText("Approved")).toBeDefined();
+  expect(row.getByText("2")).toBeDefined();
+  expect(row.getByText("41s")).toBeDefined();
+  expect(row.getByText("$0.0123")).toBeDefined();
+  const working = within(panel.getByRole("row", { name: /CLM-1003/ }));
+  expect(working.getByText("In progress")).toBeDefined();
 });
 
-it("shows the summary and a run with no cap, or one that stopped", async () => {
-  stubApi({
-    "GET /api/claims": [summary],
-    "GET /api/runs/latest": {
-      ...run,
-      cap: 0,
-      status: "stopped",
-      summary: "Out of OpenRouter credit.",
-    },
-  });
-  renderAt("/");
-  const panel = within(await screen.findByLabelText("Current run"));
-  expect(panel.getByText("No cap on claims, stopped early")).toBeDefined();
-  expect(panel.getByText("Out of OpenRouter credit.")).toBeDefined();
-});
-
-it("updates the to-do list while the run goes on", async () => {
+it("updates the dispatch as it goes on, and shows its summary", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const routes: Record<string, unknown> = {
     "GET /api/claims": [summary],
-    "GET /api/runs/latest": run,
+    "GET /api/dispatches/latest": run,
   };
   stubApi(routes);
   renderAt("/");
-  await screen.findByText("CLM-1003: medical");
-  expect(screen.getAllByText("To do")).toHaveLength(1);
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  await panel.findByText("Dispatch 4");
 
-  routes["GET /api/runs/latest"] = {
+  routes["GET /api/dispatches/latest"] = {
     ...run,
-    status: "finished",
-    summary: "Four claims worked.",
-    todos: run.todos.map((todo) => ({ ...todo, status: "done" })),
+    status: "stopped",
+    summary: "Worked 2 claims: 1 approved. Still in progress: CLM-1003.",
   };
   await act(() => vi.advanceTimersByTimeAsync(2000));
-  expect(screen.queryByText("To do")).toBeNull();
-  expect(screen.getAllByText("Done")).toHaveLength(4);
-  expect(screen.getByText("Four claims worked.")).toBeDefined();
+  expect(panel.getByText("Stopped").className).toBe("chip run-stopped");
+  expect(
+    panel.getByText(
+      "Worked 2 claims: 1 approved. Still in progress: CLM-1003.",
+    ),
+  ).toBeDefined();
+});
+
+it("shows which dispatch and agent last worked each claim", async () => {
+  stubApi({
+    "GET /api/claims": [
+      { ...summary, worked_by: "Dispatch 4, agent 2" },
+      { ...summary, claim_id: "CLM-1003" },
+    ],
+  });
+  renderAt("/");
+  const row = within(await screen.findByRole("row", { name: /CLM-1002/ }));
+  expect(row.getByText("Dispatch 4, agent 2")).toBeDefined();
+  expect(screen.getByRole("columnheader", { name: "Agent" })).toBeDefined();
 });
 
 it("counts claims that need a handler", async () => {
@@ -159,4 +194,52 @@ it("shows no reads panel before the agent has read anything", async () => {
   showClaim({});
   await screen.findByText("Agent at work");
   expect(screen.queryByText("Read for this decision")).toBeNull();
+});
+
+it("starts a dispatch with the chosen number of claim agents", async () => {
+  const fetchMock = stubApi({
+    "GET /api/claims": [summary],
+    "POST /api/dispatch-requests": { status: "accepted" },
+  });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  const input = panel.getByRole("spinbutton", { name: "Claim agents at once" });
+  expect(input).toHaveProperty("value", "3");
+  fireEvent.change(input, { target: { value: "7" } });
+  fireEvent.click(panel.getByRole("button", { name: "Start a dispatch" }));
+  expect(
+    await panel.findByText("Starting with 7 claim agents at once."),
+  ).toBeDefined();
+  const [, init] = fetchMock.mock.calls.find(
+    ([path]) => path === "/api/dispatch-requests",
+  ) ?? [undefined, undefined];
+  expect(init?.body).toBe(JSON.stringify({ concurrency: 7 }));
+});
+
+it("won't start a dispatch outside 1 to 25 claim agents", async () => {
+  stubApi({ "GET /api/claims": [summary] });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  const input = panel.getByRole("spinbutton", { name: "Claim agents at once" });
+  const button = panel.getByRole("button", { name: "Start a dispatch" });
+  fireEvent.change(input, { target: { value: "26" } });
+  expect(button).toHaveProperty("disabled", true);
+  fireEvent.change(input, { target: { value: "0" } });
+  expect(button).toHaveProperty("disabled", true);
+});
+
+it("says why a dispatch didn't start", async () => {
+  stubApi({
+    "GET /api/claims": [summary],
+    "POST /api/dispatch-requests": new Refusal(
+      503,
+      "The agent's service isn't running. Start it with npm run dev, then try again.",
+    ),
+  });
+  renderAt("/");
+  const panel = within(await screen.findByLabelText("Dispatch"));
+  fireEvent.click(panel.getByRole("button", { name: "Start a dispatch" }));
+  expect((await panel.findByRole("alert")).textContent).toBe(
+    "The agent's service isn't running. Start it with npm run dev, then try again.",
+  );
 });

@@ -29,15 +29,36 @@ export function DecisionPanel({
         <p className="payment">Signed off. The agent is paying it.</p>
       )}
       {decision && claim.status === "waiting_for_sign_off" && (
-        <div className="sign-off">
-          <p>
-            The payout of <span className="mono">{money(decision.payout)}</span>{" "}
-            is over the approval limit and waits for a handler's sign-off.
-          </p>
-          <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
-        </div>
+        <HeldPayout
+          claim={claim}
+          decision={decision}
+          onSignedOff={onSignedOff}
+        />
       )}
     </section>
+  );
+}
+
+function HeldPayout({
+  claim,
+  decision,
+  onSignedOff,
+}: Readonly<{ claim: Claim; decision: Decision; onSignedOff: () => void }>) {
+  if (claim.evaluation_id !== null)
+    return (
+      <p className="muted">
+        An evaluation's copy: its approval over the limit counts as finished,
+        and nobody signs it off.
+      </p>
+    );
+  return (
+    <div className="sign-off">
+      <p>
+        The payout of <span className="mono">{money(decision.payout)}</span> is
+        over the approval limit and waits for a handler's sign-off.
+      </p>
+      <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
+    </div>
   );
 }
 

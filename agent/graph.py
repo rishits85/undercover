@@ -58,6 +58,22 @@ def record(claim_id: str, message: AnyMessage) -> None:
         api.record_step(claim_id, kind, content)
 
 
+def record_usage(context: ClaimContext, reply: AIMessage, model_name: str) -> None:
+    """Record a model reply's tokens and cost, as OpenRouter reports them."""
+    usage = reply.usage_metadata or {}
+    cost = (reply.response_metadata.get("token_usage") or {}).get("cost") or 0.0
+    api.record_model_call(
+        context.claim_id,
+        {
+            "run_id": context.run_id,
+            "model": reply.response_metadata.get("model_name") or model_name,
+            "input_tokens": usage.get("input_tokens", 0),
+            "output_tokens": usage.get("output_tokens", 0),
+            "cost": float(cost),
+        },
+    )
+
+
 def report_refusal(error: api.BackendError | ToolInvocationError) -> str:
     """Give the model the backend's reason, or the tool's, when a tool call fails."""
     if isinstance(error, api.BackendError):
@@ -82,11 +98,14 @@ def build_claim_graph(
 ):
     """Build the claim graph with its tools, saving progress in the checkpointer."""
     model = llm.bind_tools(CLAIM_TOOLS)
+    model_name = getattr(llm, "model_name", None) or type(llm).__name__
     system = SystemMessage(instructions)
 
     def agent(state: ClaimState, runtime: Runtime[ClaimContext]):
         """Call the model with the conversation so far, and record its reply."""
         reply = model.invoke([system, *state["messages"]])
+        if isinstance(reply, AIMessage):
+            record_usage(runtime.context, reply, model_name)
         record(runtime.context.claim_id, reply)
         return {"messages": [reply], "model_calls": state["model_calls"] + 1}
 

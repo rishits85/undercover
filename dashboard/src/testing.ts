@@ -55,6 +55,8 @@ export const claim: Claim = {
   status: "waiting",
   failure: null,
   sent_back: false,
+  evaluation_id: null,
+  copy_of: null,
   thread_id: null,
   decision: null,
   payment: null,
@@ -62,6 +64,8 @@ export const claim: Claim = {
   earlier_decisions: [],
   feedback: [],
   reads: [],
+  cost: 0,
+  seconds: 0,
 };
 
 export const summary: ClaimSummary = {
@@ -76,6 +80,7 @@ export const summary: ClaimSummary = {
   payout: null,
   failure: null,
   sent_back: false,
+  worked_by: null,
 };
 
 export const policy: Policy = {

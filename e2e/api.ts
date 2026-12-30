@@ -19,3 +19,9 @@ export async function agentCalls(request: APIRequestContext) {
   const response = await request.get(`${AGENT_STAND_IN}/api/calls`);
   return (await response.json()) as string[];
 }
+
+// The dispatches and evaluations the backend has asked the stand-in to start.
+export async function agentStarts(request: APIRequestContext) {
+  const response = await request.get(`${AGENT_STAND_IN}/api/starts`);
+  return (await response.json()) as { path: string; body: unknown }[];
+}

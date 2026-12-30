@@ -22,7 +22,8 @@ def backend(monkeypatch):
 def saver(monkeypatch):
     """Give every test its own saver; a "restart" builds a new graph on it."""
     fresh = InMemorySaver()
-    monkeypatch.setattr(checkpoints.Savers, "current", fresh)
+    monkeypatch.setattr(checkpoints.Savers, "memory", fresh)
+    monkeypatch.setattr(checkpoints.Savers, "pool", None)
     return fresh
 
 

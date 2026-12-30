@@ -25,7 +25,10 @@ def test_malformed_ids_are_refused(client, path):
             {"handler_id": "HND-01", "feedback": "x" * 4001},
         ),
         ("/api/claims/CLM-1001/rerun", {"handler_id": "1 OR 1", "feedback": "x"}),
-        ("/api/runs", {"cap": -1}),
+        (
+            "/api/dispatches",
+            {"concurrency": 3, "model": "m", "reasoning_effort": "x" * 21},
+        ),
     ],
 )
 def test_unbounded_or_unknown_fields_are_refused(client, path, body):

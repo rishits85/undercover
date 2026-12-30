@@ -12,41 +12,115 @@ def fail(client, claim_id, thread="t"):
     ).json()
 
 
-def test_a_run_starts_with_an_empty_list(client):
-    assert client.get("/api/runs/latest").status_code == 404
-    run = client.post("/api/runs", json={"cap": 5}).json()
-    assert (run["cap"], run["status"], run["todos"]) == (5, "running", [])
-    assert client.get("/api/runs/latest").json() == run
+DISPATCH = {"concurrency": 3, "model": "openai/gpt-6-luna", "reasoning_effort": "low"}
 
 
-def test_todos_are_replaced_in_order(client):
-    run_id = client.post("/api/runs", json={"cap": 0}).json()["run_id"]
-    url = f"/api/runs/{run_id}/todos"
-    first = [{"text": "CLM-1001", "status": "to_do"}, {"text": "B", "status": "to_do"}]
-    assert client.put(url, json={"todos": first}).json()["todos"] == first
-    second = [{"text": "B", "status": "done"}, {"text": "CLM-1001", "status": "done"}]
-    assert client.put(url, json={"todos": second}).json()["todos"] == second
-    bad = [{"text": "B", "status": "maybe"}]
-    assert client.put(url, json={"todos": bad}).status_code == 422
-    assert client.put("/api/runs/99/todos", json={"todos": []}).status_code == 404
+def dispatch(client, **change):
+    return client.post("/api/dispatches", json=DISPATCH | change).json()
 
 
-def test_a_run_is_finished_once_with_its_summary(client):
-    run_id = client.post("/api/runs", json={"cap": 1}).json()["run_id"]
-    url = f"/api/runs/{run_id}/finish"
-    run = client.post(url, json={"status": "finished", "summary": "All done"}).json()
-    assert (run["status"], run["summary"]) == ("finished", "All done")
+def decide(client, claim_id, decision, payout):
+    body = {"decision": decision, "payout": payout, "section": "S", "reason": "R"}
+    return client.post(f"/api/claims/{claim_id}/decision", json=body)
+
+
+def test_a_dispatch_is_created_and_is_the_latest(client):
+    assert client.get("/api/dispatches/latest").status_code == 404
+    run = dispatch(client)
+    assert (run["kind"], run["concurrency"], run["status"]) == (
+        "dispatch",
+        3,
+        "running",
+    )
+    assert (run["model"], run["reasoning_effort"]) == ("openai/gpt-6-luna", "low")
+    assert (run["claims"], run["cost"], run["summary"]) == ([], 0.0, None)
+    latest = client.get("/api/dispatches/latest").json()
+    assert latest["run_id"] == run["run_id"]
+
+
+@pytest.mark.parametrize("concurrency", [0, 26])
+def test_a_dispatch_has_1_to_25_agents(client, concurrency):
+    body = DISPATCH | {"concurrency": concurrency}
+    assert client.post("/api/dispatches", json=body).status_code == 422
+
+
+def test_a_runs_claims_keep_their_order_with_their_work(client):
+    run_id = dispatch(client)["run_id"]
+    url = f"/api/runs/{run_id}/claims"
+    run = client.put(url, json={"claim_ids": ["CLM-1003", "CLM-1001"]}).json()
+    assert [c["claim_id"] for c in run["claims"]] == ["CLM-1003", "CLM-1001"]
+    assert run["claims"][0]["agent"] is None
+
+    start(client, "CLM-1003")
+    work = client.post(
+        "/api/claims/CLM-1003/work", json={"run_id": run_id, "agent": 2}
+    ).json()
+    client.post(f"/api/work/{work['work_id']}/finish")
+    client.post(
+        "/api/claims/CLM-1003/model-calls",
+        json={
+            "run_id": run_id,
+            "model": "m",
+            "input_tokens": 1,
+            "output_tokens": 1,
+            "cost": 0.01,
+        },
+    )
+    first = client.get("/api/dispatches/latest").json()["claims"][0]
+    assert (first["status"], first["agent"], first["cost"]) == ("in_progress", 2, 0.01)
+    assert first["started_at"] == work["started_at"]
+    worked_by = {
+        c["claim_id"]: c["worked_by"] for c in client.get("/api/claims").json()
+    }
+    assert worked_by["CLM-1003"] == f"Dispatch {run_id}, agent 2"
+    assert worked_by["CLM-1001"] is None
+
+    assert client.put(url, json={"claim_ids": ["CLM-9999"]}).status_code == 404
+    assert client.put(url, json={"claim_ids": ["1 OR 1"]}).status_code == 422
+    assert client.put("/api/runs/99/claims", json={"claim_ids": []}).status_code == 404
+
+
+def test_finishing_builds_the_summary_from_the_records(client):
+    run_id = dispatch(client)["run_id"]
+    ids = ["CLM-1001", "CLM-1002", "CLM-1003", "CLM-1004", "CLM-1005", "CLM-1006"]
+    client.put(f"/api/runs/{run_id}/claims", json={"claim_ids": [*ids, "CLM-1007"]})
+    for claim_id in ids:
+        start(client, claim_id)
+    decide(client, "CLM-1001", "approve", 420)
+    decide(client, "CLM-1002", "approve", 1350)
+    decide(client, "CLM-1003", "decline", 0)
+    decide(client, "CLM-1004", "refer", 0)
+    fail(client, "CLM-1005")
+    fail(client, "CLM-1005", "t2")
+
+    run = client.post(f"/api/runs/{run_id}/finish", json={"status": "finished"}).json()
+    assert run["status"] == "finished"
     assert run["finished_at"]
-    assert client.get("/api/runs/latest").json()["summary"] == "All done"
-    assert (
-        client.post(url, json={"status": "stopped", "summary": "x"}).status_code == 409
+    assert run["summary"] == (
+        "Worked 7 claims: 2 approved, 1 declined and 1 referred."
+        " Waiting for a handler's sign-off: CLM-1002 ($1,350.00)."
+        " Left for a handler: CLM-1005."
+        " Still in progress: CLM-1006."
+        " Not started: CLM-1007."
     )
+    again = client.post(f"/api/runs/{run_id}/finish", json={"status": "stopped"})
+    assert again.status_code == 409
+    missing = client.post("/api/runs/99/finish", json={"status": "stopped"})
+    assert missing.status_code == 404
     assert (
-        client.post(
-            url.replace(str(run_id), "99"), json={"status": "stopped", "summary": "x"}
-        ).status_code
-        == 404
+        client.post(f"/api/runs/{run_id}/finish", json={"summary": "x"}).status_code
+        == 422
     )
+
+
+def test_unfinished_runs_are_stopped(client):
+    first = dispatch(client)["run_id"]
+    second = dispatch(client)["run_id"]
+    client.post(f"/api/runs/{second}/finish", json={"status": "finished"})
+    stopped = client.post("/api/runs/stop-unfinished").json()
+    assert [run["run_id"] for run in stopped] == [first]
+    assert stopped[0]["status"] == "stopped"
+    assert client.post("/api/runs/stop-unfinished").json() == []
 
 
 def test_a_claim_failing_once_is_tried_again_and_twice_needs_a_handler(client):

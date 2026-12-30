@@ -1,3 +1,6 @@
+import sqlite3
+from contextlib import closing
+
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -166,7 +169,7 @@ def test_the_command_line_carries_on_a_stopped_claim(monkeypatch, client):
     monkeypatch.setattr(
         provider, "model", lambda: model(decision(), AIMessage("CLM-1001: approve"))
     )
-    assert harness.run_claim("CLM-1001") == "CLM-1001: approve"
+    assert harness.run_claim("CLM-1001") == "CLM-1001  approve  $420.00"
     after = get(client, "CLM-1001")
     assert after["thread_id"] == claim["thread_id"]
     assert after["amount_paid"] == 420.0
@@ -176,28 +179,47 @@ def test_the_command_line_carries_on_a_stopped_claim(monkeypatch, client):
 # An error starts afresh, and the limits still hold
 
 
-def test_an_error_fails_the_claim_and_it_starts_afresh(monkeypatch, client):
-    broken = model(call("get_claim"), stop_on=2, error=RuntimeError("Boom"))
-    monkeypatch.setattr(provider, "model", lambda: broken)
-    with pytest.raises(RuntimeError):
-        harness.run_claim("CLM-1001")
-    failed = get(client, "CLM-1001")
-    assert (failed["status"], failed["failure"]) == ("failed", "Boom")
-
-    monkeypatch.setattr(provider, "model", lambda: model(decision(), AIMessage("Ok")))
-    harness.run_claim("CLM-1001")
+def test_an_error_fails_the_claim_and_it_starts_afresh_once(
+    monkeypatch, client, database
+):
+    models = iter(
+        [
+            model(call("get_claim"), stop_on=2, error=RuntimeError("Boom")),
+            model(decision(), AIMessage("Ok")),
+        ]
+    )
+    monkeypatch.setattr(provider, "model", lambda: next(models))
+    assert harness.run_claim("CLM-1001") == "CLM-1001  approve  $420.00"
     claim = get(client, "CLM-1001")
-    assert claim["thread_id"] != failed["thread_id"]
     assert (claim["status"], claim["amount_paid"]) == ("decided", 420.0)
+    assert len({thread for thread, _ in spans(database, "CLM-1001")}) == 2
+
+
+def test_an_error_twice_leaves_the_claim_for_a_handler(monkeypatch, client):
+    monkeypatch.setattr(
+        provider,
+        "model",
+        lambda: model(call("get_claim"), stop_on=2, error=RuntimeError("Boom")),
+    )
+    assert harness.run_claim("CLM-1001") == (
+        "CLM-1001  failed twice, left for a handler: Boom"
+    )
+    assert get(client, "CLM-1001")["status"] == "needs_handler"
 
 
 def test_the_agent_stops_after_its_model_calls_are_used_up(monkeypatch, client):
-    endless = model(*(call("get_claim") for _ in range(MAX_MODEL_CALLS + 5)))
-    monkeypatch.setattr(provider, "model", lambda: endless)
-    assert harness.run_claim("CLM-1001") == harness.CALLS_USED_UP
-    assert len(endless.prompts) == MAX_MODEL_CALLS
-    claim = get(client, "CLM-1001")
-    assert (claim["status"], claim["failure"]) == ("failed", harness.CALLS_USED_UP)
+    made = []
+
+    def endless():
+        made.append(model(*(call("get_claim") for _ in range(MAX_MODEL_CALLS + 5))))
+        return made[-1]
+
+    monkeypatch.setattr(provider, "model", endless)
+    assert harness.run_claim("CLM-1001") == (
+        f"CLM-1001  failed twice, left for a handler: {harness.CALLS_USED_UP}"
+    )
+    assert [len(stub.prompts) for stub in made] == [MAX_MODEL_CALLS] * 2
+    assert get(client, "CLM-1001")["status"] == "needs_handler"
 
 
 def test_a_refusal_reaches_the_model_as_a_tool_result(client):
@@ -227,3 +249,88 @@ def test_a_bad_tool_call_reaches_the_model(client):
     refusal = stub.prompts[1][-1]
     assert isinstance(refusal, ToolMessage)
     assert "atlas" in refusal.text
+
+
+# Cost and time
+
+
+def costed(message, cost, tokens=(1000, 50)):
+    message.usage_metadata = {
+        "input_tokens": tokens[0],
+        "output_tokens": tokens[1],
+        "total_tokens": sum(tokens),
+    }
+    message.response_metadata = {
+        "model_name": "openai/gpt-6-luna",
+        "token_usage": {"cost": cost},
+    }
+    return message
+
+
+def calls(database, claim_id):
+    with closing(sqlite3.connect(database)) as db:
+        return db.execute(
+            "SELECT thread_id, run_id, model, input_tokens, output_tokens, cost"
+            " FROM model_calls WHERE claim_id = ? ORDER BY call_id",
+            (claim_id,),
+        ).fetchall()
+
+
+def spans(database, claim_id):
+    with closing(sqlite3.connect(database)) as db:
+        return db.execute(
+            "SELECT thread_id, finished_at IS NOT NULL FROM work"
+            " WHERE claim_id = ? ORDER BY work_id",
+            (claim_id,),
+        ).fetchall()
+
+
+def test_each_reply_records_its_tokens_and_cost(client, database):
+    stub = model(
+        costed(call("get_claim"), 0.002),
+        costed(decision(), 0.003, (1500, 80)),
+        costed(AIMessage("Done."), 0.001, (1600, 10)),
+    )
+    harness.run_claim_graph("CLM-1001", "t-1", stub)
+    assert calls(database, "CLM-1001") == [
+        ("t-1", None, "openai/gpt-6-luna", 1000, 50, 0.002),
+        ("t-1", None, "openai/gpt-6-luna", 1500, 80, 0.003),
+        ("t-1", None, "openai/gpt-6-luna", 1600, 10, 0.001),
+    ]
+    claim = get(client, "CLM-1001")
+    assert claim["cost"] == 0.006
+    assert spans(database, "CLM-1001") == [("t-1", 1)]
+
+
+def test_a_reply_with_no_usage_records_nothing_paid(database):
+    harness.run_claim_graph("CLM-1001", "t-1", model(AIMessage("Nothing.")))
+    [(_, _, name, tokens_in, tokens_out, cost)] = calls(database, "CLM-1001")
+    assert (tokens_in, tokens_out, cost) == (0, 0, 0.0)
+    assert name
+
+
+def test_a_wait_for_sign_off_is_left_out_of_the_time(client, database):
+    stub = model(decision(payout=1350.0), AIMessage("Approved."))
+    harness.run_claim_graph("CLM-1002", "t-1", stub)
+    sign_off(client, "CLM-1002")
+    harness.carry_on_claim("CLM-1002", model())
+    assert spans(database, "CLM-1002") == [("t-1", 1), ("t-1", 1)]
+    with closing(sqlite3.connect(database)) as db:
+        (first_end,), (second_start,) = (
+            db.execute(
+                "SELECT finished_at FROM work WHERE claim_id = 'CLM-1002'"
+                " ORDER BY work_id LIMIT 1"
+            ).fetchall(),
+            db.execute(
+                "SELECT started_at FROM work WHERE claim_id = 'CLM-1002'"
+                " ORDER BY work_id DESC LIMIT 1"
+            ).fetchall(),
+        )
+    assert first_end <= second_start
+
+
+def test_a_failed_run_still_records_its_time(database):
+    broken = model(call("get_claim"), stop_on=2, error=RuntimeError("Boom"))
+    with pytest.raises(RuntimeError):
+        harness.run_claim_graph("CLM-1001", "t-1", broken)
+    assert spans(database, "CLM-1001") == [("t-1", 1)]

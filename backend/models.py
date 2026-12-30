@@ -13,8 +13,9 @@ Status = Literal[
     "failed",
     "needs_handler",
 ]
-TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
 RunStatus = Literal["running", "finished", "stopped"]
+RunKind = Literal["dispatch", "evaluation"]
+LabelledSet = Literal["evaluation", "held_out"]
 DecisionKind = Literal["approve", "decline", "refer"]
 DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
@@ -23,6 +24,7 @@ ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$")]
 PolicyId = Annotated[str, Path(pattern=r"^POL-\d+$")]
 CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
 RunId = Annotated[int, Path(ge=1)]
+WorkId = Annotated[int, Path(ge=1)]
 SectionNumber = Annotated[int, Path(ge=0)]
 HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
 Dollars = Annotated[float, Field(allow_inf_nan=False)]
@@ -82,6 +84,9 @@ class ClaimSummary(BaseModel):
     sent_back: bool = Field(
         description="Sent back by a handler, and the agent hasn't started on it"
     )
+    worked_by: str | None = Field(
+        description="The dispatch and claim agent that last worked it"
+    )
 
 
 class SectionTitle(BaseModel):
@@ -119,6 +124,8 @@ class Claim(BaseModel):
     status: Status
     failure: str | None
     sent_back: bool
+    evaluation_id: int | None = Field(description="The evaluation it is a copy in")
+    copy_of: str | None = Field(description="The claim it is a copy of")
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None
@@ -126,6 +133,8 @@ class Claim(BaseModel):
     earlier_decisions: list[EarlierDecision]
     feedback: list[Feedback]
     reads: list[Read]
+    cost: float = Field(description="What the agent's model calls on it have cost")
+    seconds: float = Field(description="How long the agent has spent working it")
 
 
 class Trip(BaseModel):
@@ -173,7 +182,6 @@ class Step(BaseModel):
 
 
 class Instructions(BaseModel):
-    queue: str
     claim: str
 
 
@@ -290,31 +298,133 @@ class FailRequest(RequestBody):
     )
 
 
-class TodoItem(RequestBody):
-    text: str = Field(min_length=1, max_length=500)
-    status: TodoStatus
+class RunClaim(BaseModel):
+    claim_id: str
+    summary: str
+    status: Status
+    decision: DecisionKind | None
+    payout: float | None
+    agent: int | None = Field(description="The run's claim agent that last worked it")
+    started_at: str | None = Field(description="When the run first started on it")
+    seconds: float = Field(description="The agent's time on it in this run")
+    cost: float = Field(description="Its model calls' cost in this run")
 
 
 class Run(BaseModel):
     run_id: int
-    cap: int
+    kind: RunKind
+    concurrency: int
+    model: str
+    reasoning_effort: str
+    labelled_set: LabelledSet | None
+    tiny: bool
     status: RunStatus
     started_at: str
     finished_at: str | None
     summary: str | None
-    todos: list[TodoItem]
+    cost: float = Field(description="Every model call in the run, failed attempts too")
+    seconds: float = Field(description="From the run's start to its end, or to now")
+    claims: list[RunClaim]
 
 
-class StartRunRequest(RequestBody):
-    cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
+Concurrency = Annotated[int, Field(ge=1, le=25, description="Claim agents at once")]
 
 
-class TodosRequest(RequestBody):
-    todos: list[TodoItem] = Field(max_length=500)
+class CreateDispatchRequest(RequestBody):
+    concurrency: Concurrency
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class DispatchRequest(RequestBody):
+    concurrency: Concurrency
+
+
+class EvaluationRequest(RequestBody):
+    labelled_set: LabelledSet
+    tiny: bool = Field(description="Just the set's five tiny claims")
+    concurrency: Concurrency
+
+
+class CreateEvaluationRequest(EvaluationRequest):
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class Measures(BaseModel):
+    decision_accuracy: float
+    accuracy: float
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+    run_seconds: float
+
+
+class EvaluationClaim(BaseModel):
+    claim_id: str
+    copy_of: str
+    summary: str
+    status: Status
+    handler_decision: DecisionKind
+    handler_payout: float
+    agent_decision: DecisionKind = Field(description="Refer when it didn't decide")
+    agent_payout: float
+    reason: str | None
+    right: bool
+    mistake_cost: float
+    cost: float
+    seconds: float
+
+
+class Evaluation(BaseModel):
+    run: Run
+    measures: Measures
+    claims: list[EvaluationClaim]
+
+
+class RunClaimsRequest(RequestBody):
+    claim_ids: list[Annotated[str, Field(pattern=r"^CLM-\d+$", max_length=20)]] = Field(
+        max_length=500
+    )
 
 
 class FinishRunRequest(RequestBody):
     status: Literal["finished", "stopped"]
-    summary: str = Field(
-        min_length=1, max_length=4000, description="A short note for the handlers"
+
+
+class ModelCallRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    model: str = Field(min_length=1, max_length=200)
+    input_tokens: int = Field(ge=0, le=10_000_000)
+    output_tokens: int = Field(ge=0, le=10_000_000)
+    cost: Dollars = Field(ge=0, description="What the call cost in US dollars")
+
+
+class ModelCall(BaseModel):
+    call_id: int
+    run_id: int | None
+    thread_id: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cost: float
+    created_at: str
+
+
+class WorkRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    agent: int = Field(
+        ge=0, le=25, description="The run's claim agent working it, or 0 for none"
     )
+
+
+class Work(BaseModel):
+    work_id: int
+    claim_id: str
+    run_id: int | None
+    thread_id: str
+    agent: int
+    started_at: str
+    finished_at: str | None
+    seconds: float | None

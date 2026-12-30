@@ -25,15 +25,20 @@ def session_id(claim_id: str, thread_id: str) -> str:
     return f"{claim_id} {thread_id}"
 
 
-def trace_config(claim_id: str, thread_id: str) -> RunnableConfig:
-    """Return the config that traces one run on a claim, empty when tracing is off."""
+def trace_config(claim_id: str, thread_id: str, run_tag: str) -> RunnableConfig:
+    """Return the config that traces one run on a claim, empty when tracing is off.
+
+    The trace goes in the claim's session, tagged with its dispatch or evaluation
+    so a whole run can be found together.
+    """
     if not is_on():
         return {}
-    return {
-        "callbacks": [handler()],
-        "run_name": claim_id,
-        "metadata": {"langfuse_session_id": session_id(claim_id, thread_id)},
+    metadata: dict[str, object] = {
+        "langfuse_session_id": session_id(claim_id, thread_id)
     }
+    if run_tag:
+        metadata["langfuse_tags"] = [run_tag]
+    return {"callbacks": [handler()], "run_name": claim_id, "metadata": metadata}
 
 
 def flush_traces() -> None:

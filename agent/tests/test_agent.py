@@ -72,7 +72,7 @@ def test_tools_are_named_after_backend_operations(client):
 def test_get_instructions(client):
     instructions = client.get("/api/instructions").json()
     assert instructions["claim"].startswith("# UnderCover Agent")
-    assert instructions["queue"].startswith("# UnderCover Agent: running the queue")
+    assert set(instructions) == {"claim"}
     assert "## 10. How we work out your payment" not in instructions["claim"]
 
 
@@ -169,20 +169,17 @@ def test_run_needs_a_waiting_claim():
 def test_command_line(monkeypatch, capsys):
     runs = []
     monkeypatch.setattr(
-        harness,
-        "run_claim_graph",
-        lambda claim_id, thread_id: runs.append((claim_id, thread_id)) or "Done.",
+        harness, "run_claim", lambda claim_id: runs.append(claim_id) or "Done."
     )
     cli.main(["CLM-1001"])
     assert capsys.readouterr().out == "Done.\n"
-    assert runs[0][0] == "CLM-1001"
-    assert len(runs[0][1]) == 36
+    assert runs == ["CLM-1001"]
 
 
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert provider.model().model_name == "deepseek/deepseek-v4.1-flash"
+    assert provider.model().model_name == "openai/gpt-6-luna"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert provider.model().model_name == "openrouter/free"
 

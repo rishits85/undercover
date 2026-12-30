@@ -8,22 +8,13 @@ import {
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Claim, Decision, Handler, Step } from "./api";
+import type { Claim, Decision, Step } from "./api";
 import { Refusal, claim, history, policy, stubApi } from "./testing";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-const handlers: Handler[] = [
-  {
-    handler_id: "HND-03",
-    name: "Priya Raman",
-    role: "Claims Handler",
-    can_approve_over_limit: false,
-  },
-];
 
 const referral: Decision = {
   decision: "refer",
@@ -73,7 +64,6 @@ function showClaim(shown: Claim, steps: Step[] = []) {
     "GET /api/claims/CLM-1002/steps": steps,
     "GET /api/policies/POL-2002": policy,
     "GET /api/customers/CUS-3002/claims": history,
-    "GET /api/handlers": handlers,
   };
   const fetchMock = stubApi(routes);
   render(
@@ -91,10 +81,7 @@ async function panel(name: string) {
   return within(section);
 }
 
-async function fillIn(form: Awaited<ReturnType<typeof panel>>, text: string) {
-  const select = form.getByRole("combobox", { name: "Handler" });
-  await within(select).findByText("Priya Raman");
-  fireEvent.change(select, { target: { value: "HND-03" } });
+function fillIn(form: Awaited<ReturnType<typeof panel>>, text: string) {
   fireEvent.change(form.getByRole("textbox", { name: "Feedback" }), {
     target: { value: text },
   });
@@ -106,7 +93,7 @@ it("sends a decided claim back to the agent with feedback", async () => {
   const button = form.getByRole("button", { name: "Send back to the agent" });
   expect(button).toHaveProperty("disabled", true);
 
-  await fillIn(form, "  I have checked the police report.  ");
+  fillIn(form, "  I have checked the police report.  ");
   routes["POST /api/claims/CLM-1002/rerun"] = sentBack;
   routes["GET /api/claims/CLM-1002"] = sentBack;
   fireEvent.click(button);
@@ -123,17 +110,14 @@ it("sends a decided claim back to the agent with feedback", async () => {
       path === "/api/claims/CLM-1002/rerun" && request?.method === "POST",
   ) ?? [undefined, undefined];
   expect(init?.body).toBe(
-    JSON.stringify({
-      handler_id: "HND-03",
-      feedback: "I have checked the police report.",
-    }),
+    JSON.stringify({ feedback: "I have checked the police report." }),
   );
 });
 
 it("needs feedback before sending", async () => {
   showClaim(referred);
   const form = await panel("Send back to the agent");
-  await fillIn(form, "   ");
+  fillIn(form, "   ");
   expect(
     form.getByRole("button", { name: "Send back to the agent" }),
   ).toHaveProperty("disabled", true);
@@ -142,7 +126,7 @@ it("needs feedback before sending", async () => {
 it("shows why sending back was refused", async () => {
   const { routes } = showClaim(referred);
   const form = await panel("Send back to the agent");
-  await fillIn(form, "Please look again.");
+  fillIn(form, "Please look again.");
   routes["POST /api/claims/CLM-1002/rerun"] = new Refusal(
     409,
     "Claim CLM-1002 has not been decided",

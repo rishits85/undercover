@@ -1,9 +1,9 @@
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 
-from agent import harness, provider, tracing
+from agent import dispatcher, harness, provider, tracing
 from agent.tests.test_agent import StubModel
-from agent.tests.test_queue import decide, drive
+from agent.tests.test_dispatcher import decide
 
 
 class Recorder(BaseCallbackHandler):
@@ -17,7 +17,7 @@ class Recorder(BaseCallbackHandler):
 
 
 def test_tracing_is_off_without_the_keys():
-    assert tracing.trace_config("CLM-1001", "thread-1") == {}
+    assert tracing.trace_config("CLM-1001", "thread-1", "") == {}
     tracing.flush_traces()
 
 
@@ -27,7 +27,7 @@ def test_a_claim_run_goes_in_the_claims_session(monkeypatch):
     recorder = Recorder()
     monkeypatch.setattr(tracing, "handler", lambda: recorder)
 
-    config = tracing.trace_config("CLM-1001", "thread-1")
+    config = tracing.trace_config("CLM-1001", "thread-1", "")
     assert config.get("metadata") == {"langfuse_session_id": "CLM-1001 thread-1"}
 
     stub = StubModel(messages=iter([AIMessage(content="Nothing to do.")]))
@@ -60,10 +60,13 @@ class RootRecorder(BaseCallbackHandler):
 
     def on_chain_start(self, serialized, inputs, *, parent_run_id=None, **kwargs):
         if parent_run_id is None:
-            self.roots.append((kwargs.get("metadata") or {}).get("langfuse_session_id"))
+            metadata = kwargs.get("metadata") or {}
+            self.roots.append(
+                (metadata.get("langfuse_session_id"), metadata.get("langfuse_tags"))
+            )
 
 
-def test_a_claim_worked_by_the_queue_agent_is_a_trace_of_its_own(
+def test_a_claim_worked_by_a_dispatch_is_a_tagged_trace_of_its_own(
     monkeypatch, client, only
 ):
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
@@ -71,9 +74,9 @@ def test_a_claim_worked_by_the_queue_agent_is_a_trace_of_its_own(
     recorder = RootRecorder()
     monkeypatch.setattr(tracing, "handler", lambda: recorder)
     only("CLM-1001")
-    work = StubModel(messages=iter(decide("CLM-1001", "refer", 0)))
-    monkeypatch.setattr(provider, "model", lambda: work)
+    work = StubModel(messages=iter(decide("CLM-1001")))
+    monkeypatch.setattr(provider, "model", lambda _: work)
 
-    drive("CLM-1001")
+    run_id = dispatcher.run_dispatch(1)
     thread_id = client.get("/api/claims/CLM-1001").json()["thread_id"]
-    assert recorder.roots == [f"CLM-1001 {thread_id}"]
+    assert recorder.roots == [(f"CLM-1001 {thread_id}", [f"dispatch-{run_id}"])]

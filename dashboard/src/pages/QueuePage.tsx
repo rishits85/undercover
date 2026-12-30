@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 import { api, type Status } from "../api";
 import { DecisionChip, SentBackChip, StatusChip } from "../components/Chips";
-import { CurrentRun } from "../components/CurrentRun";
+import { DispatchPanel } from "../components/DispatchPanel";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { date, label, money, statusLabels } from "../format";
 import { REFRESH_MS, useLoad } from "../useLoad";
 
@@ -21,7 +22,10 @@ export function QueuePage() {
 
   return (
     <>
-      <h1>Claims queue</h1>
+      <PageHeader
+        title="Claims queue"
+        description="Every claim waiting for the agent, being worked or decided. Start a dispatch to work the queue, and sign off payouts the system holds."
+      />
       <section className="tiles" aria-label="Claims by state">
         {states.map((status) => {
           const count = claims.filter((c) => c.status === status).length;
@@ -37,8 +41,8 @@ export function QueuePage() {
           );
         })}
       </section>
-      <CurrentRun />
-      <section className="panel table-scroll">
+      <DispatchPanel />
+      <section className="panel table-scroll" aria-label="Queue">
         <table className="table">
           <thead>
             <tr>
@@ -49,6 +53,7 @@ export function QueuePage() {
               <th className="num">Claimed</th>
               <th>Submitted</th>
               <th>State</th>
+              <th>Agent</th>
               <th>Decision</th>
               <th className="num">Payout</th>
             </tr>
@@ -72,6 +77,7 @@ export function QueuePage() {
                     {claim.sent_back && <SentBackChip />}
                   </span>
                 </td>
+                <td className="nowrap small">{claim.worked_by}</td>
                 <td>
                   {claim.decision && <DecisionChip decision={claim.decision} />}
                 </td>

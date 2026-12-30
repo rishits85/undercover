@@ -1,22 +1,27 @@
 """Every tool the agents use, and the context each agent's tools share.
 
 The claim agent's tools act on the one claim in its ClaimContext, so it can't
-decide any other. It has no tool to pay: the claim graph pays an approval. The
-orchestrator's tools share the run's RunContext. A tool that the backend refuses
-raises api.BackendError, which the graph and the harness turn into a reply the
-model can read.
+decide any other. It has no tool to pay, and none to start a run: the claim graph
+pays an approval, and the dispatcher runs the queue. A tool that the backend
+refuses raises api.BackendError, which the graph turns into a reply the model can
+read.
+
+The improver's four tools, named as in labs/week2day5.ipynb since its recipe names
+them, act on the one round in its ImproverContext and reach the backend through
+agent/improver_api.py. The two propose tools run only once a handler approves
+them: HumanInTheLoopMiddleware pauses the improver before they run.
 """
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from agent import api, claims
+from agent import api, improver_api
 
 Document = Literal["wording", "manual"]
 
@@ -24,16 +29,12 @@ Document = Literal["wording", "manual"]
 @dataclass(frozen=True)
 class ClaimContext:
     claim_id: str
-
-
-@dataclass
-class RunContext:
-    run_id: int
-    cap: int
-    hand_off: Callable[[str], str]
-    """Works one claim with a new claim agent and returns its line."""
-    started: list[str] = field(default_factory=list)
-    summary: str | None = None
+    run_id: int = 0
+    """The dispatch or evaluation working the claim, or 0 for none."""
+    agent: int = 0
+    """Which of the run's claim agents is working it, or 0 for none."""
+    run_tag: str = ""
+    """The run's tag in Langfuse, such as dispatch-4, or "" for none."""
 
 
 def as_text(data: Any) -> str:
@@ -170,56 +171,82 @@ CLAIM_TOOLS = [
 ]
 
 
-# The orchestrator's tools
+# The improver's tools
 
 
-class Todo(BaseModel):
-    text: str
-    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
+@dataclass(frozen=True)
+class ImproverContext:
+    round_id: int
+    run_trial: Callable[[int], str]
+    """Runs the round's new version on both sets and asks for the verdict. The
+    improver gives it here, since the tools can't reach the dispatcher themselves."""
 
 
-@tool
-def list_waiting_claims() -> str:
-    """List the claims the run may work: waiting ones and failed ones to retry."""
-    keep = ("claim_id", "claim_type", "summary", "amount_claimed", "submitted_on")
-    return as_text(
-        [
-            {key: c[key] for key in (*keep, "status", "failure")}
-            for c in claims.claims_in_queue()
-        ]
-    )
-
-
-@tool
-def write_todos(todos: list[Todo], runtime: ToolRuntime[RunContext]) -> str:
-    """Replace the run's to-do list, which the handlers watch on the dashboard."""
-    api.save_todos(runtime.context.run_id, [todo.model_dump() for todo in todos])
-    return f"Saved {len(todos)} items"
+def approved(round_id: int, kind: str) -> dict[str, Any]:
+    """The round's latest approved proposal of a kind."""
+    found = [
+        p
+        for p in improver_api.get_round(round_id)["proposals"]
+        if p["kind"] == kind and p["status"] == "approved"
+    ]
+    return found[-1]
 
 
 @tool
-def work_claim(claim_id: str, runtime: ToolRuntime[RunContext]) -> str:
-    """Hand one claim to a new claim agent, which decides it and reports a line."""
-    run = runtime.context
-    status = api.get_claim(claim_id)["status"]
-    if status not in claims.IN_QUEUE:
-        return f"{claim_id} can't be worked: its state is {status}"
-    if claim_id not in run.started:
-        if run.cap and len(run.started) >= run.cap:
-            return f"The cap of {run.cap} claims is reached: {claim_id} stays waiting"
-        run.started.append(claim_id)
-    return run.hand_off(claim_id)
+def read_results(runtime: ToolRuntime[ImproverContext]) -> str:
+    """Read the current version of the claim agent's configuration, its scores, its
+    mistakes and weakest explanations on the evaluation set, the earlier rounds, the
+    objectives, the noise and tolerance, the spending left and the models allowed."""
+    return as_text(improver_api.get_round_view(runtime.context.round_id))
+
+
+@tool(parse_docstring=True)
+def propose_change(
+    instructions: str,
+    model: str,
+    reasoning_effort: str,
+    reason: str,
+    runtime: ToolRuntime[ImproverContext],
+) -> str:
+    """Propose a new version of the claim agent's configuration. A handler reviews it
+    before it's saved.
+
+    Args:
+        instructions: The claim agent's complete instructions
+        model: One of the models allowed
+        reasoning_effort: A reasoning effort allowed for that model
+        reason: Why this change should improve the scores
+    """
+    round_id = runtime.context.round_id
+    proposal = approved(round_id, "change")
+    version = improver_api.create_version(round_id, proposal["proposal_id"])
+    return f"Saved as version {version['version_tried']}. Run the evaluation next."
 
 
 @tool
-def finish_run(summary: str, runtime: ToolRuntime[RunContext]) -> str:
-    """Finish the run with a short summary for the handlers."""
-    run = runtime.context
-    if reason := claims.unfinished(run.started, run.cap):
-        return reason
-    api.finish_run(run.run_id, "finished", summary)
-    run.summary = summary
-    return "Run finished"
+def run_evaluation(runtime: ToolRuntime[ImproverContext]) -> str:
+    """Run the newest version once on the evaluation set and twice on the held-out
+    set, then keep it or roll it back."""
+    return runtime.context.run_trial(runtime.context.round_id)
 
 
-QUEUE_TOOLS = [list_waiting_claims, write_todos, work_claim, finish_run]
+@tool(parse_docstring=True)
+def propose_recipe(
+    recipe: str, reason: str, runtime: ToolRuntime[ImproverContext]
+) -> str:
+    """Propose a new version of your recipe for improving the claim agent. A handler
+    reviews it before it's saved.
+
+    Args:
+        recipe: The complete new recipe
+        reason: What this round showed, and why the new recipe should lead to better
+            changes
+    """
+    round_id = runtime.context.round_id
+    proposal = approved(round_id, "recipe")
+    improver_api.create_recipe(round_id, proposal["proposal_id"])
+    return "Saved as the new recipe. The round is done."
+
+
+IMPROVER_TOOLS = [read_results, propose_change, run_evaluation, propose_recipe]
+APPROVED_BY_A_HANDLER = ("propose_change", "propose_recipe")

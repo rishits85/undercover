@@ -1,31 +1,40 @@
-"""Work the queue with the UnderCover Agent.
+"""Work one claim with the UnderCover Agent: uv run -m agent CLM-1001
 
-uv run -m agent                 carries on stopped claims, then works the queue
-uv run -m agent --limit 5       works at most five claims
-uv run -m agent CLM-1001        works one claim
+A whole queue is worked by a dispatch, started on the dashboard's queue page.
 """
 
 import argparse
 import sys
 
-from agent import checkpoints, harness, orchestrator, provider, tracing
+from agent import checkpoints, harness, provider, tracing
+
+USE_THE_DASHBOARD = (
+    "Name a claim, such as uv run -m agent CLM-1001. To work the queue, start a"
+    " dispatch on the dashboard's queue page."
+)
 
 
 def main(args: list[str]) -> None:
-    """Work the claim named on the command line, or run the queue."""
+    """Work the claim named on the command line."""
     parser = argparse.ArgumentParser(prog="uv run -m agent")
     parser.add_argument("claim_id", nargs="?")
-    parser.add_argument("--limit", type=int, default=0)
     options = parser.parse_args(args)
+    if not options.claim_id:
+        print(USE_THE_DASHBOARD)
+        return
     try:
         provider.provider()
         with checkpoints.open_saver():
-            if options.claim_id:
-                print(harness.run_claim(options.claim_id))
-            else:
-                orchestrator.run_orchestrator(options.limit)
-    except (harness.StopRun, provider.ProviderError) as stop:
-        print(stop)
+            print(harness.run_claim(options.claim_id))
+    except provider.ProviderError as error:
+        print(error)
+    except Exception as error:
+        if not harness.stays_in_progress(error):
+            raise
+        print(
+            f"{options.claim_id}  stays in progress: {harness.describe(error)}."
+            " Run it again later to carry on."
+        )
     except KeyboardInterrupt:
         print("Stopped by the user. The next run carries on from where it got to.")
     finally:

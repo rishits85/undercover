@@ -23,8 +23,22 @@
   background: var(--page);
 }
 
+/* Dark mode follows the computer, unless the Settings page chose light or dark,
+   which sets data-theme on the page. */
+:root[data-theme="dark"] {
+  --page: #04232e;
+  --panel: #000000;
+  --inset: #0a1d24;
+  --ink: var(--sea-mist);
+  --muted: #93aab1;
+  --link: #6fcbe8;
+  --green-text: #6ff0c9;
+
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #04232e;
     --panel: #000000;
     --inset: #0a1d24;
@@ -153,7 +167,10 @@ p {
 }
 
 .message {
-  color: var(--muted);
+  display: grid;
+  gap: 4px;
+  min-height: 72px;
+  align-content: center;
   padding: 24px 0;
 }
 
@@ -205,40 +222,49 @@ p {
 
 .status-failed,
 .status-needs_handler,
-.todo-left_for_handler {
+.run-stopped {
   background: var(--raspberry);
   color: #ffffff;
 }
 
-.todo-to_do {
-  background: var(--cerulean);
-  color: #ffffff;
-}
-
-.todo-in_progress {
+.run-running,
+.version-on_trial {
   background: var(--marigold);
 }
 
-.todo-done {
+.version-current {
   background: var(--sea-green);
 }
 
-.todo-list {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.version-kept {
+  background: var(--sea-mist);
 }
 
-.todo-list li {
+.version-rolled_back,
+.version-stopped {
+  background: var(--coral);
+}
+
+.run-finished {
+  background: var(--sea-green);
+}
+
+.run-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
+.run-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 8px 0 12px;
+}
+
 .run-summary {
-  margin: 0;
+  margin: 12px 0 0;
 }
 
 .read-list {
@@ -255,7 +281,7 @@ p {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
@@ -269,6 +295,26 @@ p {
 .tile-count {
   font-size: 1.8rem;
   font-weight: 500;
+}
+
+.tile-label {
+  font-size: 0.9rem;
+}
+
+.miss td {
+  background: color-mix(in srgb, var(--raspberry) 12%, transparent);
+}
+
+.miss-chip {
+  margin-left: 8px;
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
 }
 
 .table-scroll {
@@ -320,14 +366,11 @@ p {
 .table .num {
   text-align: right;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .claim-heading {
   margin-bottom: 20px;
-}
-
-.claim-heading h1 {
-  margin: 4px 0 10px;
 }
 
 .claim-layout {
@@ -453,8 +496,7 @@ p {
 }
 
 .handler-form select,
-.handler-form textarea,
-.handler-form button {
+.handler-form textarea {
   font: inherit;
   font-size: 0.95rem;
   border-radius: 999px;
@@ -481,18 +523,6 @@ p {
   background: var(--panel);
   color: var(--ink);
   min-width: 200px;
-}
-
-.handler-form button {
-  background: var(--sea-green);
-  color: var(--midnight);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.handler-form button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .form-error {
@@ -560,4 +590,554 @@ p {
 
 .run {
   margin-bottom: 20px;
+}
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.signed-in-name {
+  font-weight: 600;
+}
+
+.notice {
+  margin-top: 12px;
+  background: color-mix(in srgb, var(--cerulean) 16%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.sign-in-page {
+  display: grid;
+  justify-items: center;
+  padding-top: 48px;
+}
+
+.sign-in {
+  width: min(420px, 100%);
+}
+
+.stacked-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.stacked-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stacked-form input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--midnight) 45%, transparent);
+}
+
+.dialog {
+  position: static;
+  width: min(480px, calc(100% - 32px));
+  border: none;
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.dialog-body {
+  margin: 8px 0 20px;
+}
+
+.dialog-actions,
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.form-actions {
+  margin-top: 16px;
+}
+
+.settings-form {
+  border: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px 32px;
+}
+
+.settings-group {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.settings-wide {
+  grid-column: 1 / -1;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-table .setting > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.settings-table .setting {
+  justify-content: flex-end;
+}
+
+.setting-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-input input {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  width: 110px;
+  text-align: right;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.setting-input .muted {
+  min-width: 70px;
+  font-size: 0.85rem;
+}
+
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.instructions-title {
+  margin: 16px 0 8px;
+}
+
+.grade-letter {
+  font-weight: 700;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+}
+
+.stages {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.stage-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sea-mist);
+}
+
+.stage-done .stage-dot {
+  background: var(--sea-green);
+}
+
+.stage-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage-current .stage-dot {
+  background: var(--marigold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--marigold) 35%, transparent);
+}
+
+.stage-stopped {
+  margin-top: 12px;
+}
+
+.proposal {
+  display: grid;
+  gap: 12px;
+}
+
+.before-after {
+  max-width: 560px;
+}
+
+.diff-title {
+  margin-top: 4px;
+}
+
+.diff {
+  margin: 0;
+}
+
+.diff figcaption {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.diff-count.added {
+  color: var(--green-text);
+}
+
+.diff-count.removed {
+  color: #b5452b;
+}
+
+.diff-lines {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: var(--inset);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.82rem;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.diff-line {
+  display: flex;
+  gap: 10px;
+  padding: 1px 12px;
+  white-space: pre-wrap;
+}
+
+.diff-mark {
+  width: 1ch;
+  flex: none;
+  color: var(--muted);
+}
+
+.diff-added {
+  background: color-mix(in srgb, var(--sea-green) 22%, transparent);
+}
+
+.diff-removed {
+  background: color-mix(in srgb, var(--coral) 26%, transparent);
+}
+
+.diff-gap {
+  color: var(--muted);
+}
+
+.decision-form {
+  display: grid;
+  gap: 8px;
+}
+
+.decision-form textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--inset);
+  border: none;
+  border-radius: 12px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.decision-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.verdict-kept {
+  background: var(--sea-green);
+}
+
+.verdict-rolled_back {
+  background: var(--coral);
+}
+
+.round-stopped {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.chip[class*="round-"]:not(.round-stopped) {
+  background: var(--marigold);
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--sea-mist);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+}
+
+.chart-line.accuracy,
+.chart-point.accuracy {
+  stroke: var(--sea-green);
+}
+
+.chart-line.grade,
+.chart-point.grade {
+  stroke: var(--cerulean);
+}
+
+.chart-point {
+  stroke-width: 2;
+}
+
+.chart-point.accuracy {
+  fill: var(--sea-green);
+}
+
+.chart-point.grade {
+  fill: var(--cerulean);
+}
+
+.chart-point.rolled-back {
+  fill: var(--panel);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 8px;
+}
+
+.legend::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.legend.accuracy::before {
+  background: var(--sea-green);
+}
+
+.legend.grade::before {
+  background: var(--cerulean);
+}
+
+.legend.rolled-back::before {
+  border: 2px solid var(--muted);
+  width: 6px;
+  height: 6px;
+}
+
+.recipe-list {
+  display: grid;
+  gap: 10px;
+}
+
+.recipe-list summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recipe-list details > :not(summary) {
+  margin-top: 8px;
+}
+
+/* One button for the whole dashboard: primary by default, with a secondary
+   and a danger form. */
+button {
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--sea-green);
+  color: var(--midnight);
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+button.danger {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--cerulean);
+  outline-offset: 2px;
+}
+
+.page-header {
+  margin: 8px 0 20px;
+}
+
+.page-header h1 {
+  margin: 0;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.page-header .lead {
+  margin: 8px 0 0;
+}
+
+.page-back {
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+}
+
+.page-back a {
+  text-decoration: none;
+}
+
+.page-eyebrow {
+  margin-bottom: 2px;
+}
+
+main.page > section.panel,
+main.page > section.tiles,
+main.page > .claim-layout {
+  margin-bottom: 20px;
+}
+
+.nav a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.mono,
+.tile-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inputs look alike everywhere, with a faint edge so they show on shaded rows */
+.handler-form input[type="number"],
+.setting-input input,
+.stacked-form input,
+.decision-form textarea,
+.handler-form select,
+.handler-form textarea {
+  color: var(--ink);
+  background: var(--panel);
+  border: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.handler-form input[type="number"] {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  width: 90px;
+  border-radius: 8px;
+  padding: 7px 10px;
+  text-align: right;
+}
+
+.settings-table {
+  max-width: 720px;
+}
+
+.instructions {
+  max-height: 520px;
+  overflow: auto;
 }

@@ -2,7 +2,15 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { Refusal, claim, history, policy, stubApi, summary } from "./testing";
+import {
+  Refusal,
+  callsTo,
+  claim,
+  history,
+  policy,
+  stubApi,
+  summary,
+} from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -63,7 +71,7 @@ it("marks a claim a handler sent back to the agent", async () => {
 it("shows an error when the queue can't load", async () => {
   stubApi({ "GET /api/claims": new Refusal(500, "The backend is down") });
   renderAt("/");
-  expect((await screen.findByRole("alert")).textContent).toBe(
+  expect((await screen.findByRole("alert")).textContent).toContain(
     "The backend is down",
   );
 });
@@ -115,35 +123,20 @@ it("says when a claim doesn't exist, and stops asking for it", async () => {
   renderAt("/claims/CLM-9999");
   expect(await screen.findByText("Claim not found")).toBeDefined();
   await vi.advanceTimersByTimeAsync(5000);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(callsTo(fetchMock, "/api/claims/CLM-9999")).toHaveLength(1);
   vi.useRealTimers();
 });
 
 it("shows other errors loading a claim", async () => {
   stubApi({ "GET /api/claims/CLM-1002": new Refusal(500, "Server error") });
   renderAt("/claims/CLM-1002");
-  expect((await screen.findByRole("alert")).textContent).toBe("Server error");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Server error",
+  );
 });
 
-it("shows the agent's instructions read only", async () => {
-  stubApi({
-    "GET /api/instructions": {
-      queue: "# Running the queue",
-      claim: "# A claim",
-    },
-  });
-  renderAt("/instructions");
-  expect(await screen.findByText("# Running the queue")).toBeDefined();
-  expect(screen.getByText("# A claim")).toBeDefined();
-  expect(
-    screen.getByRole("heading", { name: "Working a claim" }),
-  ).toBeDefined();
-  expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button")).toBeNull();
-});
-
-it("says when a page doesn't exist", () => {
+it("says when a page doesn't exist", async () => {
   stubApi({});
   renderAt("/nowhere");
-  expect(screen.getByText("Page not found")).toBeDefined();
+  expect(await screen.findByText("Page not found")).toBeDefined();
 });

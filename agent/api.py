@@ -8,6 +8,10 @@ import httpx
 DEFAULT_URL = "http://127.0.0.1:8000"
 
 
+Unreachable = httpx.TransportError
+"""The backend couldn't be reached, as before it has started."""
+
+
 class BackendError(Exception):
     """The backend refused a request."""
 
@@ -47,8 +51,14 @@ def get_claim_history(customer_id: str) -> list[dict[str, Any]]:
     return call("GET", f"/customers/{customer_id}/claims")
 
 
-def get_instructions() -> dict[str, str]:
-    return call("GET", "/instructions")
+def get_configuration() -> dict[str, Any]:
+    """The current version of the claim agent's configuration, with no scores."""
+    return call("GET", "/configuration")
+
+
+def get_configuration_version(version: int) -> dict[str, Any]:
+    """One version of the claim agent's configuration, with no scores."""
+    return call("GET", f"/configuration/versions/{version}")
 
 
 def list_sections(document: str) -> list[dict[str, Any]]:
@@ -92,22 +102,70 @@ def calculate_payout(
     return call("POST", f"/claims/{claim_id}/payout", body)
 
 
+def record_model_call(claim_id: str, model_call: dict[str, Any]) -> dict[str, Any]:
+    """Record one model call: run_id, model, input_tokens, output_tokens and cost."""
+    return call("POST", f"/claims/{claim_id}/model-calls", model_call)
+
+
+def start_work(claim_id: str, run_id: int, agent: int) -> dict[str, Any]:
+    body = {"run_id": run_id, "agent": agent}
+    return call("POST", f"/claims/{claim_id}/work", body)
+
+
+def finish_work(work_id: int) -> dict[str, Any]:
+    return call("POST", f"/work/{work_id}/finish")
+
+
 def pay_claim(claim_id: str, amount: float) -> dict[str, Any]:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 
 
-def start_run(cap: int) -> dict[str, Any]:
-    return call("POST", "/runs", {"cap": cap})
+def create_dispatch(
+    version: int, concurrency: int, settings: tuple[str, str]
+) -> dict[str, Any]:
+    model, reasoning_effort = settings
+    body = {
+        "version": version,
+        "concurrency": concurrency,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+    }
+    return call("POST", "/dispatches", body)
 
 
-def get_latest_run() -> dict[str, Any]:
-    return call("GET", "/runs/latest")
+def create_evaluation(
+    labelled_set: str,
+    tiny: bool,
+    concurrency: int,
+    version_and_round: tuple[int, int],
+    settings: tuple[str, str],
+) -> dict[str, Any]:
+    """Create an evaluation: the version it works and its round, or round 0."""
+    version, round_id = version_and_round
+    model, reasoning_effort = settings
+    body = {
+        "version": version,
+        "round_id": round_id,
+        "labelled_set": labelled_set,
+        "tiny": tiny,
+        "concurrency": concurrency,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+    }
+    return call("POST", "/evaluations", body)
 
 
-def save_todos(run_id: int, todos: list[dict[str, str]]) -> dict[str, Any]:
-    return call("PUT", f"/runs/{run_id}/todos", {"todos": todos})
+def get_run(run_id: int) -> dict[str, Any]:
+    return call("GET", f"/runs/{run_id}")
 
 
-def finish_run(run_id: int, status: str, summary: str) -> dict[str, Any]:
-    body = {"status": status, "summary": summary}
-    return call("POST", f"/runs/{run_id}/finish", body)
+def add_run_claims(run_id: int, claim_ids: list[str]) -> dict[str, Any]:
+    return call("PUT", f"/runs/{run_id}/claims", {"claim_ids": claim_ids})
+
+
+def finish_run(run_id: int, status: str) -> dict[str, Any]:
+    return call("POST", f"/runs/{run_id}/finish", {"status": status})
+
+
+def stop_unfinished_runs() -> list[dict[str, Any]]:
+    return call("POST", "/runs/stop-unfinished")

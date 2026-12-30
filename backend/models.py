@@ -13,8 +13,9 @@ Status = Literal[
     "failed",
     "needs_handler",
 ]
-TodoStatus = Literal["to_do", "in_progress", "done", "left_for_handler"]
 RunStatus = Literal["running", "finished", "stopped"]
+RunKind = Literal["dispatch", "evaluation"]
+LabelledSet = Literal["evaluation", "held_out"]
 DecisionKind = Literal["approve", "decline", "refer"]
 DocumentName = Literal["wording", "manual"]
 StepKind = Literal["tool_call", "tool_result", "message"]
@@ -23,8 +24,8 @@ ClaimId = Annotated[str, Path(pattern=r"^CLM-\d+$")]
 PolicyId = Annotated[str, Path(pattern=r"^POL-\d+$")]
 CustomerId = Annotated[str, Path(pattern=r"^CUS-\d+$")]
 RunId = Annotated[int, Path(ge=1)]
+WorkId = Annotated[int, Path(ge=1)]
 SectionNumber = Annotated[int, Path(ge=0)]
-HandlerId = Annotated[str, Field(pattern=r"^HND-\d+$")]
 Dollars = Annotated[float, Field(allow_inf_nan=False)]
 
 
@@ -82,6 +83,9 @@ class ClaimSummary(BaseModel):
     sent_back: bool = Field(
         description="Sent back by a handler, and the agent hasn't started on it"
     )
+    worked_by: str | None = Field(
+        description="The dispatch and claim agent that last worked it"
+    )
 
 
 class SectionTitle(BaseModel):
@@ -119,6 +123,8 @@ class Claim(BaseModel):
     status: Status
     failure: str | None
     sent_back: bool
+    evaluation_id: int | None = Field(description="The evaluation it is a copy in")
+    copy_of: str | None = Field(description="The claim it is a copy of")
     thread_id: str | None
     decision: Decision | None
     payment: Payment | None
@@ -126,6 +132,8 @@ class Claim(BaseModel):
     earlier_decisions: list[EarlierDecision]
     feedback: list[Feedback]
     reads: list[Read]
+    cost: float = Field(description="What the agent's model calls on it have cost")
+    seconds: float = Field(description="How long the agent has spent working it")
 
 
 class Trip(BaseModel):
@@ -161,7 +169,13 @@ class Handler(BaseModel):
     handler_id: str
     name: str
     role: str
+    email: str
     can_approve_over_limit: bool
+
+
+class SignedInHandler(BaseModel):
+    handler: Handler
+    approval_limit: float
 
 
 class Step(BaseModel):
@@ -170,11 +184,6 @@ class Step(BaseModel):
     kind: StepKind
     content: str
     created_at: str
-
-
-class Instructions(BaseModel):
-    queue: str
-    claim: str
 
 
 class RequestBody(BaseModel):
@@ -222,12 +231,7 @@ class PaymentRequest(RequestBody):
     amount: Dollars = Field(gt=0, description="The approved payout in US dollars")
 
 
-class SignOffRequest(RequestBody):
-    handler_id: HandlerId
-
-
 class RerunRequest(RequestBody):
-    handler_id: HandlerId
     feedback: str = Field(
         min_length=1,
         max_length=4000,
@@ -290,31 +294,396 @@ class FailRequest(RequestBody):
     )
 
 
-class TodoItem(RequestBody):
-    text: str = Field(min_length=1, max_length=500)
-    status: TodoStatus
+class RunClaim(BaseModel):
+    claim_id: str
+    summary: str
+    status: Status
+    decision: DecisionKind | None
+    payout: float | None
+    agent: int | None = Field(description="The run's claim agent that last worked it")
+    started_at: str | None = Field(description="When the run first started on it")
+    seconds: float = Field(description="The agent's time on it in this run")
+    cost: float = Field(description="Its model calls' cost in this run")
 
 
 class Run(BaseModel):
     run_id: int
-    cap: int
+    kind: RunKind
+    version: int
+    round_id: int | None = Field(description="The improver's round it ran in")
+    concurrency: int
+    model: str
+    reasoning_effort: str
+    labelled_set: LabelledSet | None
+    tiny: bool
     status: RunStatus
     started_at: str
     finished_at: str | None
     summary: str | None
-    todos: list[TodoItem]
+    cost: float = Field(description="Every model call in the run, failed attempts too")
+    seconds: float = Field(description="From the run's start to its end, or to now")
+    claims: list[RunClaim]
 
 
-class StartRunRequest(RequestBody):
-    cap: int = Field(ge=0, description="The most claims the run may work, 0 for no cap")
+Concurrency = Annotated[int, Field(ge=1, le=25, description="Claim agents at once")]
 
 
-class TodosRequest(RequestBody):
-    todos: list[TodoItem] = Field(max_length=500)
+class CreateDispatchRequest(RequestBody):
+    version: int = Field(ge=1, le=100_000, description="The configuration's version")
+    concurrency: Concurrency
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class DispatchRequest(RequestBody):
+    concurrency: Concurrency
+
+
+class EvaluationRequest(RequestBody):
+    labelled_set: LabelledSet
+    tiny: bool = Field(description="Just the set's five tiny claims")
+    concurrency: Concurrency
+
+
+class CreateEvaluationRequest(EvaluationRequest):
+    version: int = Field(ge=1, le=100_000, description="The configuration's version")
+    round_id: int = Field(ge=0, description="The improver's round, or 0 for none")
+    model: str = Field(min_length=1, max_length=200)
+    reasoning_effort: str = Field(min_length=1, max_length=20)
+
+
+class Measures(BaseModel):
+    grade: float | None = Field(description="The judge's average, 0 (F) to 3 (A)")
+    decision_accuracy: float
+    accuracy: float
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+    run_seconds: float
+
+
+class EvaluationClaim(BaseModel):
+    claim_id: str
+    copy_of: str
+    summary: str
+    status: Status
+    handler_decision: DecisionKind
+    handler_payout: float
+    agent_decision: DecisionKind = Field(description="Refer when it didn't decide")
+    agent_payout: float
+    reason: str | None
+    right: bool
+    mistake_cost: float
+    cost: float
+    seconds: float
+    grade: float | None = Field(description="The judge's score, or none if ungraded")
+    letter: str | None
+    same_grounds: float | None = Field(description="Probability, 0 to 1")
+    same_section: float | None = Field(description="Probability, 0 to 1")
+
+
+class Evaluation(BaseModel):
+    run: Run
+    measures: Measures
+    judge_cost: float = Field(description="What the judge cost, apart from the agent")
+    claims: list[EvaluationClaim]
+
+
+class RunClaimsRequest(RequestBody):
+    claim_ids: list[Annotated[str, Field(pattern=r"^CLM-\d+$", max_length=20)]] = Field(
+        max_length=500
+    )
 
 
 class FinishRunRequest(RequestBody):
     status: Literal["finished", "stopped"]
-    summary: str = Field(
-        min_length=1, max_length=4000, description="A short note for the handlers"
+
+
+class ModelCallRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    model: str = Field(min_length=1, max_length=200)
+    input_tokens: int = Field(ge=0, le=10_000_000)
+    output_tokens: int = Field(ge=0, le=10_000_000)
+    cost: Dollars = Field(ge=0, description="What the call cost in US dollars")
+
+
+class ModelCall(BaseModel):
+    call_id: int
+    run_id: int | None
+    thread_id: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cost: float
+    created_at: str
+
+
+class WorkRequest(RequestBody):
+    run_id: int = Field(ge=0, description="The run it happened in, or 0 for none")
+    agent: int = Field(
+        ge=0, le=25, description="The run's claim agent working it, or 0 for none"
     )
+
+
+class Work(BaseModel):
+    work_id: int
+    claim_id: str
+    run_id: int | None
+    thread_id: str
+    agent: int
+    started_at: str
+    finished_at: str | None
+    seconds: float | None
+
+
+class Objectives(RequestBody):
+    """Floors on the held-out set, below which no version is kept."""
+
+    accuracy: float = Field(ge=0, le=1, description="Share of claims right")
+    grade: float = Field(ge=0, le=3, description="The judge's average, 0 to 3")
+
+
+class Margins(RequestBody):
+    """How far each measure moves: accuracy and grade as differences, cost and
+    time as fractions of the old value."""
+
+    accuracy: float = Field(ge=0, le=1)
+    grade: float = Field(ge=0, le=3)
+    cost_per_claim: float = Field(ge=0, le=10)
+    seconds_per_claim: float = Field(ge=0, le=10)
+
+
+class SettingsValues(RequestBody):
+    approval_limit: Dollars = Field(
+        ge=1, le=1_000_000, description="Payouts over this need a sign-off"
+    )
+    objectives: Objectives
+    noise: Margins = Field(description="How far a measure must improve to count")
+    tolerance: Margins = Field(description="How far a measure may get worse")
+    round_spending_limit: Dollars = Field(
+        ge=0, le=100, description="What one round may spend, in US dollars"
+    )
+    improver_concurrency: Concurrency = Field(
+        description="Claim agents at once in the improver's evaluations"
+    )
+
+
+class Settings(SettingsValues):
+    settings_id: int
+    changed_by: str
+    changed_at: str
+
+
+class AllowedModel(BaseModel):
+    model: str
+    reasoning_efforts: list[str]
+    input_price: float = Field(description="US dollars per million input tokens")
+    output_price: float = Field(description="US dollars per million output tokens")
+
+
+VersionStatus = Literal["kept", "on_trial", "rolled_back", "stopped"]
+VersionNumber = Annotated[int, Path(ge=1, le=100_000)]
+
+
+class Configuration(BaseModel):
+    """What the claim agent works from in one version: no scores."""
+
+    version: int
+    instructions: str
+    model: str
+    reasoning_effort: str
+
+
+class ConfigurationVersion(Configuration):
+    what_changed: str
+    reason: str
+    proposed_by: str
+    approved_by: str
+    approved_at: str
+    round_id: int | None
+    base_version: int | None = Field(description="The version it changed")
+    status: VersionStatus
+    current: bool
+    scores: "VersionScores"
+    diff: list["DiffLine"] = Field(description="From the version it changed")
+
+
+RoundStage = Literal[
+    "first_evaluations",
+    "improving",
+    "waiting_for_change",
+    "evaluating",
+    "verdict",
+    "waiting_for_recipe",
+    "finished",
+    "stopped",
+]
+ProposalKind = Literal["change", "recipe"]
+ProposalStatus = Literal["waiting", "approved", "rejected", "refused", "withdrawn"]
+RoundId = Annotated[int, Path(ge=1)]
+ProposalId = Annotated[int, Path(ge=1)]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+LongText = Annotated[str, Field(min_length=1, max_length=50_000)]
+
+
+class Scores(BaseModel):
+    """A version's scores on one set: the averages of its rounds' evaluations."""
+
+    runs: int
+    decision_accuracy: float
+    accuracy: float
+    grade: float | None
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+
+
+class VersionScores(BaseModel):
+    evaluation: Scores | None
+    held_out: Scores | None
+
+
+class DiffLine(BaseModel):
+    kind: Literal["added", "removed", "same", "gap"]
+    text: str
+
+
+class Proposal(BaseModel):
+    proposal_id: int
+    round_id: int
+    kind: ProposalKind
+    status: ProposalStatus
+    reason: str
+    instructions: str | None
+    model: str | None
+    reasoning_effort: str | None
+    recipe: str | None
+    model_before: str | None = Field(description="For a change: the model it replaces")
+    effort_before: str | None
+    diff: list[DiffLine] = Field(description="From the version or recipe before")
+    proposed_at: str
+    decided_by: str | None
+    decided_at: str | None
+    message: str | None = Field(description="A rejection's reason, or a refusal's")
+
+
+class Round(BaseModel):
+    round_id: int
+    thread_id: str
+    recipe_version: int
+    settings: Settings
+    base_version: int = Field(description="The current version when it started")
+    stage: RoundStage
+    progress: int = Field(description="Evaluations done in this stage, of 3")
+    version_tried: int | None
+    reason: str | None
+    held_out_before: Scores | None
+    held_out_after: Scores | None
+    verdict: Literal["kept", "rolled_back"] | None
+    why: str | None
+    started_by: str
+    started_at: str
+    finished_at: str | None
+    stopped_by: str | None
+    cost: float = Field(description="The improver, its evaluations and the judge")
+    spending_left: float
+    evaluations_needed: dict[str, int] = Field(
+        description="First evaluations the version it started from still needs"
+    )
+    evaluations: list[int]
+    proposals: list[Proposal]
+
+
+class RecipeVersion(BaseModel):
+    version: int
+    text: str
+    reason: str
+    approved_by: str
+    approved_at: str
+    round_id: int | None
+    current: bool
+    diff: list[DiffLine]
+
+
+class StartRoundRequest(RequestBody):
+    started_by: Name
+
+
+class StageRequest(RequestBody):
+    stage: Literal["first_evaluations", "improving", "evaluating", "verdict"]
+    progress: int = Field(ge=0, le=3)
+
+
+class ChangeProposal(RequestBody):
+    instructions: LongText
+    model: Name
+    reasoning_effort: Annotated[str, Field(min_length=1, max_length=20)]
+    reason: LongText
+
+
+class RecipeProposal(RequestBody):
+    recipe: LongText
+    reason: LongText
+
+
+class ProposalDecision(RequestBody):
+    decision: Literal["approve", "reject"]
+    message: str = Field(
+        max_length=4000, description="Why, for a rejection; empty for an approval"
+    )
+
+    @model_validator(mode="after")
+    def a_rejection_says_why(self) -> Self:
+        if self.decision == "reject" and not self.message.strip():
+            raise ValueError("A rejection needs a reason")
+        return self
+
+
+class RecordedDecision(ProposalDecision):
+    handler: Name
+
+
+class RoundFailure(RequestBody):
+    error: str = Field(min_length=1, max_length=1000)
+
+
+class FromProposal(RequestBody):
+    proposal_id: int = Field(ge=1)
+
+
+class ImproverCallRequest(RequestBody):
+    model: Name
+    input_tokens: int = Field(ge=0, le=10_000_000)
+    output_tokens: int = Field(ge=0, le=10_000_000)
+    cost: Dollars = Field(ge=0)
+
+
+class BesideHandler(BaseModel):
+    """One evaluation-set claim, the agent's answer beside the handler's."""
+
+    claim_id: str
+    summary: str
+    agent: dict[str, str | float | None]
+    handler: dict[str, str | float]
+    judge: dict[str, str | float | None]
+
+
+class RoundView(BaseModel):
+    """What the improver reads: nothing from the held-out set but its scores."""
+
+    current_version: Configuration
+    scores: VersionScores
+    wrong: list[BesideHandler]
+    explained_least_well: list[BesideHandler]
+    earlier_rounds: list[dict[str, object]]
+    objectives_on_the_held_out_set: Objectives
+    noise: Margins
+    tolerance: Margins
+    rule: str
+    spending_left: float
+    models_allowed: list[AllowedModel]
+
+
+ConfigurationVersion.model_rebuild()

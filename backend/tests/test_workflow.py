@@ -1,10 +1,8 @@
-import sqlite3
-from contextlib import closing
-
 import httpx
 import pytest
 
 from backend import agent_client
+from backend.tests.conftest import DANA, MARCUS, signed_in
 
 
 def start(client, claim_id):
@@ -27,10 +25,8 @@ def pay(client, claim_id, amount):
     return client.post(f"/api/claims/{claim_id}/payment", json={"amount": amount})
 
 
-def sign_off(client, claim_id, handler_id):
-    return client.post(
-        f"/api/claims/{claim_id}/sign-off", json={"handler_id": handler_id}
-    )
+def sign_off(client, claim_id, email=DANA):
+    return client.post(f"/api/claims/{claim_id}/sign-off", headers=signed_in(email))
 
 
 def test_start_claim(client):
@@ -148,7 +144,7 @@ def test_a_repeated_decision_counts_as_done(client):
 def test_a_decided_claim_cannot_be_failed(client):
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    sign_off(client, "CLM-1002", "HND-01")
+    sign_off(client, "CLM-1002")
     response = client.post(
         "/api/claims/CLM-1002/failure", json={"error": "x", "counts": True}
     )
@@ -198,14 +194,14 @@ def test_over_the_limit_waits_for_sign_off(client):
 def test_sign_off_records_who_and_when_and_hands_the_claim_back(client, agent_calls):
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    assert sign_off(client, "CLM-1002", "HND-99").status_code == 404
-    claim = sign_off(client, "CLM-1002", "HND-01").json()
+    assert sign_off(client, "CLM-1002", "someone@example.com").status_code == 403
+    claim = sign_off(client, "CLM-1002").json()
     assert claim["status"] == "in_progress"
     assert claim["payment"] is None
     assert claim["decision"]["signed_off_by"] == "Dana Whitfield"
     assert claim["decision"]["signed_off_at"]
     assert agent_calls == ["/api/claims/CLM-1002/resume"]
-    assert sign_off(client, "CLM-1002", "HND-01").status_code == 409
+    assert sign_off(client, "CLM-1002").status_code == 409
     assert agent_calls == ["/api/claims/CLM-1002/resume"]
 
 
@@ -218,7 +214,7 @@ def test_the_agent_reads_the_sign_off_as_saved(client, monkeypatch):
     monkeypatch.setattr(agent_client, "resume_claim", resume)
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    sign_off(client, "CLM-1002", "HND-01")
+    sign_off(client, "CLM-1002")
     assert seen[0]["status"] == "in_progress"
     assert seen[0]["decision"]["signed_off_by"] == "Dana Whitfield"
 
@@ -236,7 +232,7 @@ def test_the_sign_off_stands_when_the_agent_cannot_be_reached(client, monkeypatc
     )
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    response = sign_off(client, "CLM-1002", "HND-01")
+    response = sign_off(client, "CLM-1002")
     assert response.status_code == 200
     assert response.json()["decision"]["signed_off_by"] == "Dana Whitfield"
 
@@ -244,7 +240,7 @@ def test_the_sign_off_stands_when_the_agent_cannot_be_reached(client, monkeypatc
 def test_the_payment_after_a_sign_off_records_it(client):
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    signed = sign_off(client, "CLM-1002", "HND-01").json()["decision"]
+    signed = sign_off(client, "CLM-1002").json()["decision"]
     claim = pay(client, "CLM-1002", 1350.0).json()
     assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 1350.0
@@ -254,22 +250,23 @@ def test_the_payment_after_a_sign_off_records_it(client):
 
 
 def test_sign_off_needs_a_claim_waiting_for_it(client):
-    assert sign_off(client, "CLM-1001", "HND-01").status_code == 409
+    assert sign_off(client, "CLM-1001").status_code == 409
     start(client, "CLM-1001")
     decide(client, "CLM-1001", "approve", 420.0)
-    assert sign_off(client, "CLM-1001", "HND-01").status_code == 409
+    assert sign_off(client, "CLM-1001").status_code == 409
 
 
-def test_sign_off_needs_a_handler_who_can_approve(client, database):
-    with closing(sqlite3.connect(database)) as db, db:
-        db.execute("UPDATE handlers SET can_approve_over_limit = 0")
+def test_sign_off_needs_a_handler_who_can_approve(client):
     start(client, "CLM-1002")
     decide(client, "CLM-1002", "approve", 1350.0)
-    response = sign_off(client, "CLM-1002", "HND-02")
+    response = sign_off(client, "CLM-1002", MARCUS)
     assert response.status_code == 403
     assert response.json()["detail"] == (
         "Marcus Oyelaran can't sign off payouts over $1,000.00"
     )
+    claim = client.get("/api/claims/CLM-1002").json()
+    assert claim["status"] == "waiting_for_sign_off"
+    assert claim["decision"]["signed_off_by"] is None
 
 
 @pytest.mark.parametrize("decision", ["decline", "refer"])
@@ -293,4 +290,13 @@ def test_list_handlers(client):
         "Marcus Oyelaran",
         "Priya Raman",
     ]
-    assert all(h["can_approve_over_limit"] for h in handlers)
+    assert [h["can_approve_over_limit"] for h in handlers] == [True, False, False]
+    assert handlers[0]["email"] == DANA
+
+
+def test_the_signed_in_handler(client, anonymous):
+    me = client.get("/api/me").json()
+    assert me["handler"]["name"] == "Dana Whitfield"
+    assert me["handler"]["can_approve_over_limit"] is True
+    assert me["approval_limit"] == 1000.0
+    assert anonymous.get("/api/me").status_code == 401

@@ -1,43 +1,48 @@
 """The UnderCover backend."""
 
 import json
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
-from pathlib import Path
-from typing import Annotated
 
 from fastapi import (
     APIRouter,
     BackgroundTasks,
-    Depends,
     FastAPI,
     HTTPException,
     Request,
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, func, insert, select, update
 
 from backend import agent_client
+from backend.auth import Senior, SignedIn
+from backend.auth import router as auth_router
+from backend.configuration import router as configuration_router
+from backend.connection import (
+    Database,
+    dollars,
+    now,
+    precise_now,
+    seconds_between,
+)
 from backend.database import (
     claim_view,
     claims,
     customers,
     decisions,
-    engine,
     feedback,
     handlers,
     is_seeded,
+    model_calls,
     payments,
     policies,
     reads,
     runs,
     sections,
     seed,
-    settings,
     steps,
-    todos,
+    work,
 )
 from backend.models import (
     Claim,
@@ -50,9 +55,9 @@ from backend.models import (
     EarlierDecision,
     FailRequest,
     Feedback,
-    FinishRunRequest,
     Handler,
-    Instructions,
+    ModelCall,
+    ModelCallRequest,
     Payment,
     PaymentRequest,
     Payout,
@@ -62,22 +67,24 @@ from backend.models import (
     PreviousClaim,
     Read,
     RerunRequest,
-    Run,
-    RunId,
     Section,
     SectionNumber,
     SectionTitle,
-    SignOffRequest,
     StartRequest,
-    StartRunRequest,
     Step,
     StepRequest,
-    TodoItem,
-    TodosRequest,
+    Work,
+    WorkId,
+    WorkRequest,
 )
 from backend.payout import work_out_payout
+from backend.rounds import router as rounds_router
+from backend.runs import find_run, model_cost, work_seconds
+from backend.runs import router as runs_router
+from backend.settings import approval_limit
+from backend.settings_routes import router as settings_router
+from backend.spending import refuse_new_claims
 
-HERE = Path(__file__).parent
 FAILURES_FOR_A_HANDLER = 2
 
 
@@ -100,31 +107,6 @@ async def refuse_invalid_request(
     """Refuse an invalid request with a 422, without echoing its input back."""
     detail = [{key: e[key] for key in ("loc", "msg", "type")} for e in error.errors()]
     return JSONResponse({"detail": detail}, status_code=422)
-
-
-def database() -> Iterator[Connection]:
-    """Open the database for one request and commit if the request succeeds."""
-    with engine().connect() as connection:
-        yield connection
-        connection.commit()
-
-
-Database = Annotated[Connection, Depends(database)]
-
-
-def now() -> str:
-    """Return the current time in UTC, to the second."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def dollars(amount: float) -> str:
-    """Format an amount like $1,250.00."""
-    return f"${amount:,.2f}"
-
-
-def approval_limit(db: Connection) -> float:
-    """Return the largest payout that can be paid without a handler's sign-off."""
-    return db.execute(select(settings.c.payout_approval_limit)).scalar_one()
 
 
 def find_claim(db: Connection, claim_id: str) -> RowMapping:
@@ -154,7 +136,18 @@ def is_sent_back(row: RowMapping) -> bool:
     return row["status"] == "waiting" and row["feedback_count"] > 0
 
 
-def to_summary(row: RowMapping) -> ClaimSummary:
+def workers(db: Connection) -> dict[str, str]:
+    """Say which dispatch and claim agent last worked each claim."""
+    rows = db.execute(
+        select(work.c.claim_id, work.c.run_id, work.c.agent)
+        .join(runs, runs.c.run_id == work.c.run_id)
+        .where((runs.c.kind == "dispatch") & (work.c.agent > 0))
+        .order_by(work.c.work_id)
+    )
+    return {row.claim_id: f"Dispatch {row.run_id}, agent {row.agent}" for row in rows}
+
+
+def to_summary(row: RowMapping, worked_by: str | None) -> ClaimSummary:
     """Build a claim's line in the queue from its row."""
     return ClaimSummary(
         **json.loads(row["record"])
@@ -165,6 +158,7 @@ def to_summary(row: RowMapping) -> ClaimSummary:
             "decision": row["decision"],
             "payout": row["payout"],
             "sent_back": is_sent_back(row),
+            "worked_by": worked_by,
         }
     )
 
@@ -250,6 +244,8 @@ def to_claim(db: Connection, row: RowMapping) -> Claim:
             "failure": row["failure"],
             "customer_name": row["customer_name"],
             "thread_id": row["thread_id"],
+            "evaluation_id": row["evaluation_id"],
+            "copy_of": row["copy_of"],
             "sent_back": is_sent_back(row),
             "decision": decision,
             "payment": to_payment(row),
@@ -265,6 +261,8 @@ def to_claim(db: Connection, row: RowMapping) -> Claim:
                 Feedback(**{field: f[field] for field in Feedback.model_fields})
                 for f in claim_feedback
             ],
+            "cost": model_cost(db, model_calls.c.claim_id == row["claim_id"]),
+            "seconds": work_seconds(db, work.c.claim_id == row["claim_id"]),
         }
     )
 
@@ -282,9 +280,18 @@ def health() -> dict[str, str]:
 
 @router.get("/claims", operation_id="list_claims")
 def list_claims(db: Database) -> list[ClaimSummary]:
-    """List every claim in the queue, in id order."""
-    rows = db.execute(claim_view.order_by(claims.c.claim_id)).mappings().all()
-    return [to_summary(row) for row in rows]
+    """List every claim in the queue, in id order, leaving out evaluation copies."""
+    rows = (
+        db.execute(
+            claim_view.where(claims.c.evaluation_id.is_(None)).order_by(
+                claims.c.claim_id
+            )
+        )
+        .mappings()
+        .all()
+    )
+    worked_by = workers(db)
+    return [to_summary(row, worked_by.get(row["claim_id"])) for row in rows]
 
 
 @router.get("/claims/{claim_id}", operation_id="get_claim")
@@ -304,15 +311,6 @@ def get_claim_history(customer_id: CustomerId, db: Database) -> list[PreviousCla
     """Get a customer's earlier claims, with the outcome and the amount paid."""
     record = find_record(db, customers.c.customer_id, customer_id, "Customer")
     return [PreviousClaim(**claim) for claim in record["previous_claims"]]
-
-
-@router.get("/instructions", operation_id="get_instructions")
-def get_instructions() -> Instructions:
-    """Get the agent's instructions for running the queue and for working a claim."""
-    return Instructions(
-        queue=(HERE / "instructions_queue.md").read_text(encoding="utf-8"),
-        claim=(HERE / "instructions_claim.md").read_text(encoding="utf-8"),
-    )
 
 
 @router.get("/documents/{document}/sections", operation_id="list_sections")
@@ -377,9 +375,13 @@ def list_handlers(db: Database) -> list[Handler]:
 @router.post("/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: ClaimId, request: StartRequest, db: Database) -> Claim:
     """Start work on a claim that is waiting, failed or needs a handler."""
-    status = find_claim(db, claim_id)["status"]
+    claim = find_claim(db, claim_id)
+    status = claim["status"]
     if status not in ("waiting", "failed", "needs_handler"):
         raise HTTPException(409, f"Claim {claim_id} is not waiting or failed")
+    if claim["evaluation_id"] is not None:
+        # No copy starts once its round has spent its limit, finished or stopped
+        refuse_new_claims(db, claim["evaluation_id"])
     set_claim(
         db,
         claim_id,
@@ -457,7 +459,8 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
         raise HTTPException(409, f"Claim {claim_id} has already been decided")
     if claim["status"] != "in_progress":
         raise HTTPException(409, f"Claim {claim_id} is not in progress")
-    held = request.decision == "approve" and payout > approval_limit(db)
+    limit = approval_limit(db)
+    held = request.decision == "approve" and payout > limit
     decision_id = db.execute(
         insert(decisions)
         .values(
@@ -467,6 +470,7 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
             section=request.section,
             reason=request.reason,
             decided_at=now(),
+            approval_limit=limit,
         )
         .returning(decisions.c.decision_id)
     ).scalar_one()
@@ -478,6 +482,103 @@ def record_decision(claim_id: ClaimId, request: DecisionRequest, db: Database) -
         failures=0,
     )
     return to_claim(db, find_claim(db, claim_id))
+
+
+def run_or_none(db: Connection, run_id: int) -> int | None:
+    """Return the run's id, or None for 0, raising a 404 for an unknown run."""
+    if run_id == 0:
+        return None
+    find_run(db, run_id)
+    return run_id
+
+
+def current_thread(db: Connection, claim_id: str) -> str:
+    """Return the thread the agent is working a claim on, or raise a 409."""
+    thread_id = find_claim(db, claim_id)["thread_id"]
+    if thread_id is None:
+        raise HTTPException(409, f"Claim {claim_id} has not been started")
+    return thread_id
+
+
+@router.post("/claims/{claim_id}/model-calls", operation_id="record_model_call")
+def record_model_call(
+    claim_id: ClaimId, request: ModelCallRequest, db: Database
+) -> ModelCall:
+    """Record one model call's tokens and cost on a claim, with its run."""
+    thread_id = current_thread(db, claim_id)
+    row = (
+        db.execute(
+            insert(model_calls)
+            .values(
+                claim_id=claim_id,
+                run_id=run_or_none(db, request.run_id),
+                thread_id=thread_id,
+                model=request.model,
+                input_tokens=request.input_tokens,
+                output_tokens=request.output_tokens,
+                cost=request.cost,
+                created_at=now(),
+            )
+            .returning(model_calls)
+        )
+        .mappings()
+        .one()
+    )
+    return ModelCall(**{field: row[field] for field in ModelCall.model_fields})
+
+
+def to_work(row: RowMapping) -> Work:
+    return Work(
+        **{field: row[field] for field in Work.model_fields if field != "seconds"},
+        seconds=seconds_between(row["started_at"], row["finished_at"]),
+    )
+
+
+@router.post("/claims/{claim_id}/work", operation_id="start_work")
+def start_work(claim_id: ClaimId, request: WorkRequest, db: Database) -> Work:
+    """Record that the agent has started a stretch of work on a claim."""
+    thread_id = current_thread(db, claim_id)
+    row = (
+        db.execute(
+            insert(work)
+            .values(
+                claim_id=claim_id,
+                run_id=run_or_none(db, request.run_id),
+                thread_id=thread_id,
+                agent=request.agent,
+                started_at=precise_now(),
+            )
+            .returning(work)
+        )
+        .mappings()
+        .one()
+    )
+    return to_work(row)
+
+
+@router.post("/work/{work_id}/finish", operation_id="finish_work")
+def finish_work(work_id: WorkId, db: Database) -> Work:
+    """Record that a stretch of the agent's work on a claim has ended."""
+    row = (
+        db.execute(select(work).where(work.c.work_id == work_id))
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise HTTPException(404, f"Work {work_id} not found")
+    if row["finished_at"] is not None:
+        raise HTTPException(409, f"Work {work_id} has already finished")
+    finished = (
+        db.execute(
+            update(work)
+            .where(work.c.work_id == work_id)
+            .values(finished_at=precise_now())
+            .returning(work)
+        )
+        .mappings()
+        .one()
+    )
+    return to_work(finished)
 
 
 @router.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
@@ -498,18 +599,6 @@ def top_up(claim: RowMapping) -> float:
     return round(claim["payout"] - claim["amount_paid"], 2)
 
 
-def find_handler(db: Connection, handler_id: str) -> Handler:
-    """Return one handler, or raise a 404."""
-    row = (
-        db.execute(select(handlers).where(handlers.c.handler_id == handler_id))
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        raise HTTPException(404, f"Handler {handler_id} not found")
-    return Handler(**row)
-
-
 @router.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim:
     """Pay an approval what is left to pay, once any sign-off it needs is given."""
@@ -527,10 +616,10 @@ def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim
             409,
             f"Claim {claim_id} has already been paid {dollars(claim['amount_paid'])}",
         )
-    if claim["payout"] > approval_limit(db) and claim["signed_off_at"] is None:
+    limit = claim["approval_limit"]
+    if claim["payout"] > limit and claim["signed_off_at"] is None:
         raise HTTPException(
-            403,
-            f"A payout over {dollars(approval_limit(db))} needs a handler's sign-off",
+            403, f"A payout over {dollars(limit)} needs a handler's sign-off"
         )
     if amount != left:
         message = f"The amount must be the approved payout of {dollars(left)}"
@@ -555,23 +644,28 @@ def pay_claim(claim_id: ClaimId, request: PaymentRequest, db: Database) -> Claim
     return to_claim(db, find_claim(db, claim_id))
 
 
+def refuse_a_copy(claim: RowMapping) -> None:
+    """Refuse a handler's action on an evaluation's copy, which nobody handles."""
+    if claim["evaluation_id"] is not None:
+        raise HTTPException(
+            409,
+            f"Claim {claim['claim_id']} is a copy in evaluation"
+            f" {claim['evaluation_id']}, which nobody signs off or sends back",
+        )
+
+
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(
     claim_id: ClaimId,
-    request: SignOffRequest,
+    handler: Senior,
     db: Database,
     background_tasks: BackgroundTasks,
 ) -> Claim:
     """Sign off a held payout as a handler, so the agent picks the claim up and pays."""
     claim = find_claim(db, claim_id)
+    refuse_a_copy(claim)
     if claim["status"] != "waiting_for_sign_off":
         raise HTTPException(409, f"Claim {claim_id} is not waiting for sign-off")
-    handler = find_handler(db, request.handler_id)
-    if not handler.can_approve_over_limit:
-        raise HTTPException(
-            403,
-            f"{handler.name} can't sign off payouts over {dollars(approval_limit(db))}",
-        )
     db.execute(
         update(decisions)
         .where(decisions.c.decision_id == claim["decision_id"])
@@ -587,11 +681,14 @@ def sign_off_claim(
 
 
 @router.post("/claims/{claim_id}/rerun", operation_id="request_rerun")
-def request_rerun(claim_id: ClaimId, request: RerunRequest, db: Database) -> Claim:
+def request_rerun(
+    claim_id: ClaimId, request: RerunRequest, handler: SignedIn, db: Database
+) -> Claim:
     """Send a decided claim back to the queue with a handler's feedback."""
-    if find_claim(db, claim_id)["status"] not in ("decided", "waiting_for_sign_off"):
+    claim = find_claim(db, claim_id)
+    refuse_a_copy(claim)
+    if claim["status"] not in ("decided", "waiting_for_sign_off"):
         raise HTTPException(409, f"Claim {claim_id} has not been decided")
-    handler = find_handler(db, request.handler_id)
     db.execute(
         insert(feedback).values(
             claim_id=claim_id,
@@ -605,68 +702,9 @@ def request_rerun(claim_id: ClaimId, request: RerunRequest, db: Database) -> Cla
     return to_claim(db, find_claim(db, claim_id))
 
 
-def find_run(db: Connection, run_id: int) -> Run:
-    """Return one run with its to-do list, or raise a 404."""
-    row = (
-        db.execute(select(runs).where(runs.c.run_id == run_id)).mappings().one_or_none()
-    )
-    if row is None:
-        raise HTTPException(404, f"Run {run_id} not found")
-    items = db.execute(
-        select(todos.c.text, todos.c.status)
-        .where(todos.c.run_id == run_id)
-        .order_by(todos.c.position)
-    ).mappings()
-    return Run(**row, todos=[TodoItem(**item) for item in items])
-
-
-@router.post("/runs", operation_id="start_run")
-def start_run(request: StartRunRequest, db: Database) -> Run:
-    """Start a run of the agent on the queue, with a cap on its claims."""
-    run_id = db.execute(
-        insert(runs)
-        .values(cap=request.cap, status="running", started_at=now())
-        .returning(runs.c.run_id)
-    ).scalar_one()
-    return find_run(db, run_id)
-
-
-@router.get("/runs/latest", operation_id="get_latest_run")
-def get_latest_run(db: Database) -> Run:
-    """Get the most recent run, with its to-do list and summary."""
-    run_id = db.execute(select(func.max(runs.c.run_id))).scalar_one()
-    if run_id is None:
-        raise HTTPException(404, "There has been no run")
-    return find_run(db, run_id)
-
-
-@router.put("/runs/{run_id}/todos", operation_id="save_todos")
-def save_todos(run_id: RunId, request: TodosRequest, db: Database) -> Run:
-    """Replace a run's to-do list."""
-    find_run(db, run_id)
-    db.execute(delete(todos).where(todos.c.run_id == run_id))
-    if request.todos:
-        db.execute(
-            insert(todos),
-            [
-                {"run_id": run_id, "position": i, "text": t.text, "status": t.status}
-                for i, t in enumerate(request.todos)
-            ],
-        )
-    return find_run(db, run_id)
-
-
-@router.post("/runs/{run_id}/finish", operation_id="finish_run")
-def finish_run(run_id: RunId, request: FinishRunRequest, db: Database) -> Run:
-    """Finish a run with a short summary for the handlers."""
-    if find_run(db, run_id).status != "running":
-        raise HTTPException(409, f"Run {run_id} has already finished")
-    db.execute(
-        update(runs)
-        .where(runs.c.run_id == run_id)
-        .values(status=request.status, summary=request.summary, finished_at=now())
-    )
-    return find_run(db, run_id)
-
-
 app.include_router(router)
+app.include_router(runs_router)
+app.include_router(rounds_router)
+app.include_router(auth_router)
+app.include_router(configuration_router)
+app.include_router(settings_router)

@@ -1,10 +1,11 @@
 import { useCallback } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { ApiError, api, type Claim } from "../api";
 import { SentBackChip, StatusChip } from "../components/Chips";
 import { DecisionPanel } from "../components/DecisionPanel";
 import { FeedbackForm } from "../components/FeedbackForm";
 import { Message } from "../components/Message";
+import { PageHeader } from "../components/PageHeader";
 import { HistoryPanel, PolicyPanel } from "../components/PolicyPanels";
 import { RerunHistory } from "../components/RerunHistory";
 import { StepList } from "../components/StepList";
@@ -25,12 +26,31 @@ export function ClaimPage() {
   return (
     <>
       <div className="claim-heading">
-        <p className="mono muted">{claim.claim_id}</p>
-        <h1>{claim.summary}</h1>
-        <span className="chips">
-          <StatusChip status={claim.status} />
-          {claim.sent_back && <SentBackChip />}
-        </span>
+        <PageHeader
+          title={claim.summary}
+          eyebrow={claim.claim_id}
+          back={{ to: "/", label: "Claims queue" }}
+          description={
+            claim.evaluation_id !== null && claim.copy_of ? (
+              <>
+                A copy of{" "}
+                <Link className="mono" to={`/claims/${claim.copy_of}`}>
+                  {claim.copy_of}
+                </Link>{" "}
+                in{" "}
+                <Link to={`/scoreboard/${String(claim.evaluation_id)}`}>
+                  evaluation {claim.evaluation_id}
+                </Link>
+                . It never shows in the queue.
+              </>
+            ) : undefined
+          }
+        >
+          <span className="chips">
+            <StatusChip status={claim.status} />
+            {claim.sent_back && <SentBackChip />}
+          </span>
+        </PageHeader>
       </div>
       <div className="claim-layout">
         <div className="column">
@@ -40,10 +60,11 @@ export function ClaimPage() {
         </div>
         <div className="column">
           <DecisionPanel claim={claim} onSignedOff={reload} />
-          {(claim.status === "decided" ||
-            claim.status === "waiting_for_sign_off") && (
-            <FeedbackForm claimId={claim.claim_id} onSent={reload} />
-          )}
+          {claim.evaluation_id === null &&
+            (claim.status === "decided" ||
+              claim.status === "waiting_for_sign_off") && (
+              <FeedbackForm claimId={claim.claim_id} onSent={reload} />
+            )}
           <RerunHistory claim={claim} />
           <StepList claimId={claim.claim_id} />
           <ReadsPanel claim={claim} />

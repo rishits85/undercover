@@ -20,12 +20,17 @@ def test_malformed_ids_are_refused(client, path):
     [
         ("/api/claims/CLM-1001/start", {"thread_id": "t", "status": "decided"}),
         ("/api/claims/CLM-1001/start", {"thread_id": "t" * 101}),
+        ("/api/claims/CLM-1001/rerun", {"feedback": "x" * 4001}),
+        ("/api/claims/CLM-1001/rerun", {"handler_id": "HND-01", "feedback": "x"}),
         (
-            "/api/claims/CLM-1001/rerun",
-            {"handler_id": "HND-01", "feedback": "x" * 4001},
+            "/api/dispatches",
+            {
+                "version": 1,
+                "concurrency": 3,
+                "model": "m",
+                "reasoning_effort": "x" * 21,
+            },
         ),
-        ("/api/claims/CLM-1001/rerun", {"handler_id": "1 OR 1", "feedback": "x"}),
-        ("/api/runs", {"cap": -1}),
     ],
 )
 def test_unbounded_or_unknown_fields_are_refused(client, path, body):

@@ -5,7 +5,9 @@ test("the queue lists every claim", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Claims queue" }),
   ).toBeVisible();
-  await expect(page.locator("tbody tr")).toHaveCount(25);
+  await expect(
+    page.getByLabel("Queue", { exact: true }).locator("tbody tr"),
+  ).toHaveCount(25);
   const last = page.getByRole("row").filter({ hasText: "CLM-1025" });
   await expect(last.getByText("Waiting")).toBeVisible();
 });
@@ -21,13 +23,12 @@ test("a claim opens from the queue", async ({ page }) => {
   await expect(page.getByText("POL-2001")).toBeVisible();
 });
 
-test("the header opens the instructions", async ({ page }) => {
+test("the header opens the claim agent's configuration", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Instructions" }).click();
-  await expect(page).toHaveURL("/instructions");
+  await page.getByRole("link", { name: "Configuration" }).click();
+  await expect(page).toHaveURL("/configuration");
   await expect(
-    page.getByRole("heading", { name: "Running the queue" }),
+    page.getByRole("heading", { name: "Current version: version 1" }),
   ).toBeVisible();
-  await expect(page.getByText(/What the handlers need from you/)).toBeVisible();
   await expect(page.getByText(/What a sound decision rests on/)).toBeVisible();
 });
